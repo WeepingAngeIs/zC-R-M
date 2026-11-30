@@ -1,0 +1,32 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="crmp"
+version="${mod_version}"
+displayName="Cobblemon Reactive Music Presets"
+authors="Anya"
+description='''Editable environment music presets with live server revisions, original example music, and verified audio caching.'''
+
+[[dependencies.crmp]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.249,21.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.crmp]]
+modId="reactivemusic"
+type="incompatible"
+versionRange="[0,)"
+ordering="NONE"
+side="CLIENT"
+reason="CRMP is a standalone music scheduler; running both schedulers would overlap music. Use one scheduler per client profile."
+
+[[dependencies.crmp]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="BOTH"

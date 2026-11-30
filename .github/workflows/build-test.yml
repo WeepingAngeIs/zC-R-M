@@ -1,0 +1,52 @@
+name: Build and test CRMP
+on:
+  push:
+    branches: ['feature/cobblemon-presets']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: crmp-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  hosted-test:
+    name: Java 21 / NeoForge 1.21.1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+      ALSOFT_DRIVERS: 'null'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+          cache-read-only: false
+      - name: Install audio and headless display tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg xvfb libgl1-mesa-dri mesa-utils
+      - name: Build and unit tests
+        run: gradle --no-daemon build --stacktrace
+      - name: Dedicated server and client smoke
+        run: python3 scripts/hosted_smoke.py
+      - name: Archive audit
+        if: always()
+        run: python3 scripts/audit_jar.py
+      - name: Upload exact test artifact and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crmp-test-${{ github.sha }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            build/libs/*.jar
+            build/reports/**
+            build/test-results/**
+            build/ci/**
+            run/ci-server/logs/latest.log
+            run/ci-client/logs/latest.log
+            run/ci-late-client/logs/latest.log

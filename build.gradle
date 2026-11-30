@@ -1,0 +1,79 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+
+group = 'dev.anya'
+version = project.mod_version
+base { archivesName = 'cobblemon-reactive-music-presets' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+repositories { mavenCentral() }
+
+neoForge {
+    version = project.neo_version
+    runs {
+        client {
+            client()
+            gameDirectory = file('run/client')
+        }
+        server {
+            server()
+            programArgument '--nogui'
+            gameDirectory = file('run/server')
+        }
+        ciServer {
+            server()
+            programArgument '--nogui'
+            gameDirectory = file('run/ci-server')
+            systemProperty 'crmp.ciSmoke', 'server'
+        }
+        ciClient {
+            client()
+            gameDirectory = file('run/ci-client')
+            programArguments.addAll '--username', 'CRMPSmokeOnline', '--width', '854', '--height', '480'
+            systemProperty 'crmp.ciSmoke', 'online'
+        }
+        ciLateClient {
+            client()
+            gameDirectory = file('run/ci-late-client')
+            programArguments.addAll '--username', 'CRMPSmokeLate', '--width', '854', '--height', '480'
+            systemProperty 'crmp.ciSmoke', 'late'
+        }
+        configureEach { logLevel = org.slf4j.event.Level.INFO }
+    }
+    mods {
+        crmp { sourceSet sourceSets.main }
+    }
+}
+
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.register('generateExampleAudio', Exec) {
+    inputs.file 'scripts/generate_audio.py'
+    outputs.dir layout.buildDirectory.dir('generated/audio')
+    commandLine 'python3', 'scripts/generate_audio.py', layout.buildDirectory.dir('generated/audio').get().asFile.absolutePath
+}
+sourceSets.main.resources.srcDir layout.buildDirectory.dir('generated/audio')
+tasks.named('processResources') {
+    dependsOn 'generateExampleAudio'
+    filesMatching('META-INF/neoforge.mods.toml') { expand(mod_version: project.mod_version) }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('test') {
+    useJUnitPlatform()
+    maxHeapSize = '1G'
+    testLogging { events 'passed', 'failed', 'skipped'; showStandardStreams = true }
+}
+tasks.named('jar') {
+    // CI automation is excluded from the deliverable.
+    exclude 'dev/anya/crmp/dev/**'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    manifest.attributes('Implementation-Title': 'Cobblemon Reactive Music Presets',
+        'Implementation-Version': project.version,
+        'Build-Commit': System.getenv('GITHUB_SHA') ?: 'unbuilt-local-source')
+}
