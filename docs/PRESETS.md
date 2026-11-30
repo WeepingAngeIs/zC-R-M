@@ -42,7 +42,7 @@ This means underwater wins when a player is both submerged and underground. Nigh
 | `biomeTags` | Actual tag IDs without `#`, e.g. `minecraft:is_beach` or `c:is_desert`. Uses the client's synchronized biome registry tags, including modded tags. |
 | `time` | `any`, `day`, `night`. Night uses day-time ticks 13000 through 22999; the rest is day. |
 | `weather` | `any`, `clear`, `rain`, `thunder`, `snow`. Thunder takes precedence over ordinary precipitation; snow depends on local biome precipitation. |
-| `depth` | `any`, `surface`, `underground`, `deep`. Underground means covered from the sky and at least `undergroundDepth` blocks below the heightmap. Deep also requires Y at or below `deepUndergroundY`. |
+| `depth` | `any`, `surface`, `underground`, `deep`. Underground means covered from the sky and at least `undergroundDepth` blocks below the heightmap. Deep also requires Y at or below `deepUndergroundY`. Generic depth inference is disabled in dimensions with a ceiling, such as the Nether, whose roof would otherwise classify the entire dimension as a cave. |
 | `underwater` | `true`, `false`, or `null`/omitted for either. Uses the player's submerged-eye state. |
 
 Empty lists impose no restriction. A world-specific selector will not match the title screen. Dimensions with unusual heightmaps or fixed time can use explicit dimension rules with an appropriate priority.

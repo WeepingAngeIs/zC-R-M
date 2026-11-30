@@ -13,7 +13,7 @@ Client commands:
 /crmpclient downloads false
 ```
 
-Client options persist in `config/crmp/client-options.json`. Disabling downloads retains the existing playable profile when a revision needs new audio. The default examples require no downloads.
+Client options persist in `config/crmp/client-options.json`. Disabling downloads still permits already verified cached audio; a cache miss retains the existing playable profile. The default examples require no downloads.
 
 ## Server workflow
 
@@ -76,7 +76,7 @@ Downloads run on a bounded client background worker, throttled to 256 KiB/s. The
 
 Limits: 32 MiB compressed bundle, 128 MiB total extracted content, 16 MiB per audio file, 512 ZIP entries, 256 sound events, 64 file references per sound event, and a five-minute decoded duration limit per track. ZIP traversal, duplicate files, unrelated namespaces/assets, executables, unsupported sound indirection and invalid Ogg data are rejected.
 
-Cache lives under `crmp-cache/audio-v1` in the game directory, keyed by hash and cache format version. Unchanged hashes reuse verified data on later joins. Small rule edits with the same installed audio do not trigger a resource reload. If downloading, verification, decoding or reload fails, the client keeps the previous playable profile and reports the failure through `/crmpclient status` and the server status. A new candidate supersedes stale work so an old download cannot commit after a newer revision.
+Cache lives under `crmp-cache/audio-v1` in the game directory, keyed by hash and cache format version, with a 512 MiB budget protecting current, previous and local-profile audio. Unchanged hashes reuse verified data on later joins. Small rule edits with the same installed audio do not trigger a resource reload or re-decode. If downloading, verification, decoding or reload fails, the client keeps the previous playable profile and reports the failure through `/crmpclient status` and the server status. A new candidate supersedes stale work so an old download cannot commit after a newer revision.
 
 The normal Minecraft resource reload can briefly interrupt audio and render a loading overlay. CRMP performs download/verification outside the tick, but the game itself still needs its standard resource reload; this is not a claim of a zero-frame-cost audio replacement.
 

@@ -14,6 +14,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.CodingErrorAction;
+import java.nio.ByteBuffer;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -179,7 +181,9 @@ public final class AudioCache {
                 }
             }
             if (sounds == null) throw new IOException("Audio ZIP is missing assets/crmp_custom/sounds.json");
-            String cleaned = sanitizeSounds(new String(sounds, StandardCharsets.UTF_8), hashes.keySet());
+            String cleaned = sanitizeSounds(StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(sounds)).toString(), hashes.keySet());
             Files.writeString(stage.resolve(SOUNDS), cleaned);
             Files.writeString(stage.resolve("pack.mcmeta"), "{\"pack\":{\"pack_format\":34,\"description\":\"CRMP verified audio\"}}");
             hashes.put(SOUNDS, digest(stage.resolve(SOUNDS), cancelled));
@@ -238,19 +242,42 @@ public final class AudioCache {
     }
 
     private static boolean validExpanded(Path directory, BooleanSupplier cancelled) throws IOException {
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return false;
         Path manifest = directory.resolve(".crmp-manifest.json");
         if (!Files.isRegularFile(manifest, LinkOption.NOFOLLOW_LINKS) || Files.size(manifest) > 128 * 1024) return false;
         try {
             JsonObject files = JsonParser.parseString(Files.readString(manifest)).getAsJsonObject();
             if (files.size() < 2 || files.size() > MAX_ENTRIES) return false;
+            Set<String> expected = new HashSet<>(files.keySet());
+            expected.add(".crmp-manifest.json");
+            long total = 0;
             for (var file : files.entrySet()) {
                 check(cancelled);
-                if (!safePath(file.getKey())) return false;
+                String name = file.getKey();
+                if (!safePath(name) || (!name.equals(SOUNDS) && !name.equals("pack.mcmeta")
+                        && !(name.startsWith(PREFIX + "sounds/") && name.endsWith(".ogg")))) return false;
                 Path path = directory.resolve(file.getKey());
                 if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.size(path) > MAX_FILE
                         || !digest(path, cancelled).equals(file.getValue().getAsString())) return false;
+                total += Files.size(path);
+                if (total > MAX_UNPACKED) return false;
             }
-            return files.has(SOUNDS) && files.has("pack.mcmeta");
+            try (var paths = Files.walk(directory)) {
+                var iterator = paths.iterator();
+                int visited = 0;
+                while (iterator.hasNext()) {
+                    check(cancelled);
+                    Path path = iterator.next();
+                    if (++visited > MAX_ENTRIES * 128 || Files.isSymbolicLink(path)) return false;
+                    if (path.equals(directory)) continue;
+                    String name = directory.relativize(path).toString().replace('\\', '/');
+                    if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+                        if (!name.equals("assets") && !name.equals("assets/crmp_custom")
+                                && !name.equals("assets/crmp_custom/sounds") && !name.startsWith(PREFIX + "sounds/")) return false;
+                    } else if (!expected.remove(name)) return false;
+                }
+            }
+            return expected.isEmpty() && files.has(SOUNDS) && files.has("pack.mcmeta");
         } catch (RuntimeException error) { if (error instanceof CancellationException) throw error; return false; }
     }
 

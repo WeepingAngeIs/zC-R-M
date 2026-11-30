@@ -65,6 +65,24 @@ class AudioCacheTest {
         assertEquals(1, requests.get());
     }
 
+    @Test void unlistedForeignCacheFilesAreRemovedBeforeReuse() throws Exception {
+        byte[] archive = fixture(Map.of());
+        AtomicInteger requests = new AtomicInteger();
+        AudioCache cache = cache(archive, requests);
+        var ready = cache.prepare(bundle(archive), () -> false);
+        Path foreign = ready.directory().resolve("assets/minecraft/sounds.json");
+        Files.createDirectories(foreign.getParent());
+        Files.writeString(foreign, "{}");
+        cache.prepare(bundle(archive), () -> false);
+        assertFalse(Files.exists(foreign));
+        assertEquals(1, requests.get());
+    }
+
+    @Test void malformedUtf8SoundManifestIsRejected() throws Exception {
+        byte[] archive = fixture(Map.of("assets/crmp_custom/sounds.json", new byte[]{(byte) 0xc3, (byte) 0x28}));
+        assertThrows(IOException.class, () -> cache(archive, new AtomicInteger()).prepare(bundle(archive), () -> false));
+    }
+
     @Test void wrongHashNeverBecomesACacheRevision() throws Exception {
         byte[] archive = fixture(Map.of());
         var manifest = new Preset.AudioBundle(URL, "0".repeat(64), archive.length);
@@ -111,9 +129,9 @@ class AudioCacheTest {
     }
 
     @Test void rejectsUnsafeNetworkDestinationsWithoutFetching() throws Exception {
-        for (String url : new String[]{"http://audio.example.org/a.zip", "https://127.0.0.1/a.zip", "https://localhost/a.zip", "https://name:password@audio.example.org/a.zip", "https://audio.example.org:8443/a.zip"})
+        for (String url : new String[]{"http://audio.example.org/a.zip", "https://127.0.0.1/a.zip", "https://localhost/a.zip", "https://name:password@audio.example.org/a.zip", "https://audio.example.org:8443/a.zip", "https://audio.internal/a.zip", "https://audio..example.org/a.zip"})
             assertThrows(IOException.class, () -> PinnedHttps.validateUri(URI.create(url)), url);
-        for (String ip : new String[]{"127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fc00::1"})
+        for (String ip : new String[]{"127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "198.51.100.1", "203.0.113.1", "::1", "fc00::1", "2001:db8::1", "100::1"})
             assertThrows(IOException.class, () -> PinnedHttps.validateAddress(InetAddress.getByName(ip)), ip);
         assertDoesNotThrow(() -> PinnedHttps.validateAddress(InetAddress.getByName("93.184.216.34")));
     }

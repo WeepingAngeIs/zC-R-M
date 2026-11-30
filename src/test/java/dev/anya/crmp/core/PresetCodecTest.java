@@ -3,10 +3,13 @@ package dev.anya.crmp.core;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.GsonBuilder;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 
 import static dev.anya.crmp.core.CoreFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -158,6 +161,31 @@ class PresetCodecTest {
         Preset invalid = new Preset(1, "test", "Test", 1, preset.settings(),
                 Map.of("a", new Preset.Track("crmp:explore", Float.NaN)), preset.rules(), null);
         assertThrows(IllegalArgumentException.class, () -> PresetCodec.toJson(invalid));
+    }
+
+    @Test
+    void serializedSizeLimitIncludesTheFinalNewline() {
+        Preset source = preset();
+        Map<String, Preset.Track> tracks = new LinkedHashMap<>();
+        tracks.put("a", new Preset.Track("crmp:x", 1));
+        tracks.put("b", new Preset.Track("crmp:x", 1));
+        for (int i = 2; i < PresetCodec.MAX_TRACKS; i++) {
+            tracks.put("padding_" + i, new Preset.Track("crmp:x", 1));
+        }
+        var serializer = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().serializeNulls().create();
+        Preset candidate = new Preset(1, source.id(), source.name(), 1, source.settings(), tracks, source.rules(), null);
+        int remaining = PresetCodec.MAX_JSON_CHARS - serializer.toJson(candidate).length();
+        assertTrue(remaining > 0);
+        for (String id : new ArrayList<>(tracks.keySet())) {
+            int extra = Math.min(250, remaining);
+            tracks.put(id, new Preset.Track("crmp:" + "x".repeat(1 + extra), 1));
+            remaining -= extra;
+        }
+        assertEquals(0, remaining);
+        Preset boundary = new Preset(1, source.id(), source.name(), 1, source.settings(), tracks, source.rules(), null);
+        assertEquals(PresetCodec.MAX_JSON_CHARS, serializer.toJson(boundary).length());
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class, () -> PresetCodec.toJson(boundary));
+        assertTrue(failure.getMessage().contains("final newline"), failure.getMessage());
     }
 
     private static void assertInvalid(String json, String expected) {

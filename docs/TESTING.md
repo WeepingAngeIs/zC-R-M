@@ -13,8 +13,9 @@ The workflow runs:
 5. A real NeoForge dedicated server with CRMP and a disposable flat world.
 6. A real headless client that plays title music, verifies a vanilla music attempt is blocked, joins as a non-operator, verifies its apply attempt cannot change the profile, then receives an operator-applied live revision.
 7. A full client resource reload, invalid server update retention, rollback and subsequent login by a separate fresh client.
-8. Runtime rule-evaluation and dedicated-server tick timing, recorded with the environment.
-9. An audit of the exact delivered JAR: SHA-256, byte count, ZIP CRC, required assets, eight original Ogg examples, no third-party implementation classes, no executable payloads, and exclusion of the CI harness.
+8. A real original Ogg bundle seeded into the production hash cache, full decoding and Minecraft custom resource-pack activation, same-hash rule edits without reload, deliberate silence, and a real HTTPS request rejected for a manifest-size mismatch while the previous profile remains playable.
+9. Runtime rule-evaluation and dedicated-server tick timing, recorded with the environment.
+10. An audit of the exact delivered JAR: SHA-256, byte count, ZIP CRC, required assets, eight original Ogg examples, no third-party implementation classes, no executable payloads, and exclusion of the CI harness.
 
 Read `build/ci/hosted-smoke-summary.json`, phase-marker JSON, test XML, process logs and `archive-audit.json` from the specific workflow artifact. A failed build may still upload diagnostic files; only a run whose required steps succeed establishes the corresponding coverage.
 

@@ -152,7 +152,12 @@ public final class PresetCodec {
         } catch (IllegalArgumentException failure) {
             throw problem("$", "cannot serialize preset: " + failure.getMessage());
         }
-        return JSON.toJson(parse(serialized)) + "\n";
+        String result = JSON.toJson(parse(serialized)) + "\n";
+        if (result.length() > MAX_JSON_CHARS) {
+            throw problem("$", "serialized preset exceeds " + MAX_JSON_CHARS
+                    + " characters including its final newline; shorten the preset");
+        }
+        return result;
     }
 
     public static String digest(Preset preset) {

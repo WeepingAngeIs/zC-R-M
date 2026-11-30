@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -129,6 +130,26 @@ class RevisionStoreTest {
         Files.writeString(directory.resolve("previous.json"), "null");
         assertThrows(IOException.class, store::rollback);
         assertEquals(current, store.loadOrDefault());
+    }
+
+    @Test
+    void malformedUtf8IsRejectedRatherThanReplacingBytesInAValidName() throws IOException {
+        RevisionStore store = new RevisionStore(directory);
+        Preset initial = store.loadOrDefault();
+        byte[] malformed = PresetCodec.toJson(renamed(initial, "café", 1)).getBytes(StandardCharsets.UTF_8);
+        boolean changed = false;
+        for (int i = 0; i < malformed.length - 1; i++) {
+            if (malformed[i] == (byte) 0xc3 && malformed[i + 1] == (byte) 0xa9) {
+                malformed[i + 1] = 0x28;
+                changed = true;
+                break;
+            }
+        }
+        assertTrue(changed, "Fixture must contain an invalid multibyte UTF-8 sequence");
+        Files.write(directory.resolve("active.json"), malformed);
+        IOException failure = assertThrows(IOException.class, store::loadOrDefault);
+        assertTrue(failure.getMessage().contains("UTF-8"), failure.getMessage());
+        assertArrayEquals(malformed, Files.readAllBytes(directory.resolve("active.json")));
     }
 
     @Test

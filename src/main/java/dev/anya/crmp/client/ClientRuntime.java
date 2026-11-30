@@ -73,6 +73,8 @@ public final class ClientRuntime {
     private static boolean fadeOut, resourcesChanging, initialized;
     private static volatile boolean enabled = true, downloadsEnabled = true;
     private static boolean staging;
+    private static boolean restoringLocal, recoveringLocal;
+    private static Preset menuFallback;
     private static Pending pending;
     private record Pending(Preset preset, String digest, long generation, boolean remote,
                            ClientPacketListener connection, Path path) {}
@@ -171,7 +173,8 @@ public final class ClientRuntime {
             return;
         }
         if (!fromServer && remote != null) {
-            local = candidate; // Current server remains authoritative until disconnect.
+            // Do not replace last-good local state before its own resources can be verified.
+            // The edited file is read again after disconnect.
             staging = false;
             return;
         }
@@ -219,8 +222,11 @@ public final class ClientRuntime {
     private static void commit(Preset candidate, String digest, boolean fromServer) {
         if (fromServer) remote = candidate; else local = candidate;
         activeDigest = digest;
-        lastError = "";
+        if (!recoveringLocal) lastError = "";
         staging = false;
+        restoringLocal = recoveringLocal = false;
+        menuFallback = null;
+        CACHE.protect(audioHash, previousAudioHash, local.audio() == null ? "" : local.audio().sha256());
         playbackPreset = null;
         GATE.reset();
         nextPoll = 0;
@@ -239,6 +245,23 @@ public final class ClientRuntime {
             LOG.warn("CRMP update rejected; retaining previous playable revision: {}", lastError);
             message("Update rejected: " + lastError);
             sendStatus(digest, "failed", lastError);
+            if (restoringLocal) {
+                if (!recoveringLocal) {
+                    recoveringLocal = true;
+                    Preset lastGood = local;
+                    IO.execute(() -> {
+                        try { stage(lastGood, PresetCodec.digest(lastGood), generation, false, null); }
+                        catch (Exception restoreError) { fail(generation, "", restoreError); }
+                    });
+                } else {
+                    // External deletion/corruption may make the last local pack unavailable.
+                    // Use original bundled menu audio temporarily, preserving the user's local config.
+                    restoringLocal = recoveringLocal = false;
+                    menuFallback = PresetCodec.defaults();
+                    playbackPreset = null;
+                    GATE.reset();
+                }
+            }
         });
     }
 
@@ -252,6 +275,7 @@ public final class ClientRuntime {
             applyStaged(next.preset(), next.digest(), next.generation(), next.remote(), next.connection(), next.path());
             if (resourcesChanging) return;
         }
+        if (restoringLocal) return;
         Preset preset = activePreset();
         if (!enabled || !preset.settings().enabled()) { stopVoice(); playbackPreset = null; return; }
         if (preset != playbackPreset) {
@@ -343,7 +367,9 @@ public final class ClientRuntime {
         String id = biome.unwrapKey().map(key -> key.location().toString()).orElse("minecraft:plains");
         var tags = biome.tags().map(tag -> tag.location().toString()).collect(Collectors.toSet());
         int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ());
-        boolean underground = !level.canSeeSky(pos) && pos.getY() <= surface - preset.settings().undergroundDepth();
+        // A dimension's permanent roof is not a cave; Nether surface music must remain reachable.
+        boolean underground = !level.dimensionType().hasCeiling() && !level.canSeeSky(pos)
+                && pos.getY() <= surface - preset.settings().undergroundDepth();
         boolean deep = underground && pos.getY() <= preset.settings().deepUndergroundY();
         String weather = level.isThundering() ? "thunder" : level.isRaining()
                 ? (biome.value().getPrecipitationAt(pos) == Biome.Precipitation.SNOW ? "snow" : "rain") : "clear";
@@ -389,6 +415,9 @@ public final class ClientRuntime {
         playbackPreset = null;
         nextPoll = 0;
         staging = false;
+        restoringLocal = true;
+        recoveringLocal = false;
+        menuFallback = null;
         // Re-read the local profile: a server join may have superseded a slow startup audio stage.
         loadLocal();
     }
@@ -420,7 +449,10 @@ public final class ClientRuntime {
             PacketDistributor.sendToServer(new ClientStatusPayload(digest, status, detail));
     }
 
-    public static Preset activePreset() { return Minecraft.getInstance().level != null && remote != null ? remote : local; }
+    public static Preset activePreset() {
+        if (Minecraft.getInstance().level != null && remote != null) return remote;
+        return menuFallback == null ? local : menuFallback;
+    }
     public static Preset localProfile() { return local; }
     public static String currentRuleId() { return rule == null ? "" : rule.id(); }
     public static String currentSoundId() { return voice == null ? "" : voice.getLocation().toString(); }
@@ -431,6 +463,7 @@ public final class ClientRuntime {
         result.put("audioHash", audioHash); result.put("resourceReloads", AudioResourcePacks.reloads());
         result.put("decodePasses", DECODE_PASSES.get()); result.put("resourcesChanging", resourcesChanging);
         result.put("remote", remote != null); result.put("staging", staging); result.put("lastError", lastError);
+        result.put("restoringLocal", restoringLocal); result.put("menuFallback", menuFallback != null);
         result.put("rule", currentRuleId()); result.put("sound", currentSoundId()); result.put("voicePlaying", isVoicePlaying());
         result.put("starts", starts); result.put("suppressedVanilla", suppressedVanilla);
         result.put("downloads", CACHE.downloads()); result.put("cacheHits", CACHE.cacheHits()); result.put("bytesTransferred", CACHE.bytesTransferred());

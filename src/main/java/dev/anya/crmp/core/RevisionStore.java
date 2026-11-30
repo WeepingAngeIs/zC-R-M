@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -14,7 +16,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.Base64;
 
 /**
- * Serialized IO-thread storage with a durable undo journal for the two-file update.
+ * Serialized IO-thread storage with an undo journal for the two-file update.
  * Each replacement is atomic. An interrupted multi-file transaction is rolled back
  * before the next load, so it never exposes a half-committed revision to callers.
  */
@@ -187,9 +189,21 @@ public final class RevisionStore {
 
     private static Preset decode(byte[] bytes, Path path) throws IOException {
         try {
-            return PresetCodec.parse(new String(bytes, StandardCharsets.UTF_8));
+            return PresetCodec.parse(decodeUtf8(bytes, path));
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Invalid preset in " + path.getFileName() + ": " + invalid.getMessage(), invalid);
+        }
+    }
+
+    private static String decodeUtf8(byte[] bytes, Path path) throws IOException {
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException invalid) {
+            throw new IOException("Invalid UTF-8 in " + path.getFileName()
+                    + "; save the file as UTF-8 before importing it. Existing files were left untouched.", invalid);
         }
     }
 
@@ -200,7 +214,7 @@ public final class RevisionStore {
     }
 
     private static Snapshot parseJournal(byte[] bytes) throws IOException {
-        String[] lines = new String(bytes, StandardCharsets.UTF_8).split("\n", -1);
+        String[] lines = decodeUtf8(bytes, Path.of(".revision-transaction")).split("\n", -1);
         if (lines.length != 5 || !JOURNAL_HEADER.equals(lines[0]) || !lines[4].isEmpty()) {
             throw new IOException("Preset recovery journal is malformed; active files were left untouched.");
         }

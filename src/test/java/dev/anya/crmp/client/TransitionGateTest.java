@@ -34,4 +34,5 @@ class TransitionGateTest {
         gate.reset();
         assertTrue(gate.update("menu", 101, 10, 0, false));
     }
+
 }

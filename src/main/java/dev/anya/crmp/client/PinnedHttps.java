@@ -81,6 +81,13 @@ final class PinnedHttps {
                 || host.contains(":") || host.matches("[0-9.]+") || !host.matches("[A-Za-z0-9.-]+")
                 || host.endsWith(".") || host.equalsIgnoreCase("localhost") || host.toLowerCase(Locale.ROOT).endsWith(".localhost"))
             throw new IOException("Audio URL must use a public DNS hostname over HTTPS port 443, without credentials or fragment");
+        String lower = host.toLowerCase(Locale.ROOT);
+        if (host.length() > 253 || !host.contains(".") || host.contains("..") || lower.endsWith(".local")
+                || lower.endsWith(".internal") || lower.endsWith(".test") || lower.endsWith(".invalid"))
+            throw new IOException("Audio URL must use an exact public DNS hostname");
+        for (String label : host.split("\\.")) {
+            if (label.length() > 63 || label.startsWith("-") || label.endsWith("-")) throw new IOException("Malformed audio hostname");
+        }
         String raw = uri.toASCIIString();
         if (raw.length() > 2048 || raw.indexOf('\r') >= 0 || raw.indexOf('\n') >= 0)
             throw new IOException("Audio URL is too long or invalid");
@@ -91,13 +98,16 @@ final class PinnedHttps {
         boolean forbidden = address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
                 || address.isSiteLocalAddress() || address.isMulticastAddress();
         if (b.length == 4) {
-            int a = b[0] & 255, c = b[1] & 255;
+            int a = b[0] & 255, c = b[1] & 255, d = b[2] & 255;
             forbidden |= a == 0 || a >= 224 || a == 127 || a == 10 || (a == 100 && c >= 64 && c <= 127)
                     || (a == 169 && c == 254) || (a == 172 && c >= 16 && c <= 31) || (a == 192 && c == 168)
-                    || (a == 192 && c == 0) || (a == 198 && (c == 18 || c == 19));
+                    || (a == 192 && c == 0) || (a == 198 && (c == 18 || c == 19))
+                    || (a == 198 && c == 51 && d == 100) || (a == 203 && c == 0 && d == 113);
         } else if (b.length == 16) {
-            forbidden |= (b[0] & 0xfe) == 0xfc; // IPv6 unique local range
-        }
+            // Only global 2000::/3 unicast; omit documentation 2001:db8::/32.
+            forbidden |= (b[0] & 0xe0) != 0x20
+                    || ((b[0] & 255) == 0x20 && (b[1] & 255) == 0x01 && (b[2] & 255) == 0x0d && (b[3] & 255) == 0xb8);
+        } else forbidden = true;
         if (forbidden) throw new IOException("Audio hostname resolves to a private/reserved address");
     }
 
