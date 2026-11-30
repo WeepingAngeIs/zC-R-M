@@ -47,6 +47,8 @@ The isolated `feature/cobblemon-presets` branch builds on standard free GitHub-h
 
 Each workflow artifact contains the exact JAR, SHA-256/byte audit, unit results, runtime probe output and logs. A green build is not a promise about a mod-platform review or every combination of third-party mods.
 
+Future verification also collects original in-game PNGs and a scenario/provenance index in one `crmp-evidence-<run-id>-<attempt>` artifact. The completed baseline run has no screenshots; its results remain linked separately from the unexecuted screenshot-harness update. See [screenshot scope and baseline evidence](docs/TESTING.md#original-screenshots-and-one-evidence-artifact).
+
 ## Source provenance
 
 The mod is written fresh. NeoForge and Minecraft are dependencies, not redistributed implementation code. The example audio is generated entirely from [`scripts/generate_audio.py`](scripts/generate_audio.py), with no recordings, soundtrack excerpts, or commercial melodies. The JAR contains `EXAMPLE_AUDIO_PROVENANCE.json`. Private tracks remain the administrator's separately supplied content.

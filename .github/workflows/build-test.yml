@@ -35,11 +35,14 @@ jobs:
       - name: Archive audit
         if: always()
         run: python3 scripts/audit_jar.py
+      - name: Index original screenshots and test evidence
+        if: always()
+        run: python3 scripts/index_evidence.py
       - name: Upload exact test artifact and evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: crmp-test-${{ github.sha }}
+          name: crmp-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: warn
           retention-days: 14
           path: |
