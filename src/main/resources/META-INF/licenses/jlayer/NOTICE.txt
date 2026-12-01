@@ -1,0 +1,22 @@
+JLayer 1.0.1
+Copyright JavaZOOM and the individual authors identified in the accompanying sources.
+
+Maven coordinate: javazoom:jlayer:1.0.1
+Publisher metadata: https://central.sonatype.com/artifact/javazoom/jlayer/1.0.1
+Project: http://www.javazoom.net/javalayer/javalayer.html
+Unmodified binary: https://repo.maven.apache.org/maven2/javazoom/jlayer/1.0.1/jlayer-1.0.1.jar
+Matching source: https://repo.maven.apache.org/maven2/javazoom/jlayer/1.0.1/jlayer-1.0.1-sources.jar
+
+This library is distributed under the GNU Library/Lesser General Public License.
+Its source headers permit version 2 or, at your option, any later version; the
+publisher identifies the GNU Lesser General Public License. Copies of versions
+2 and 2.1 accompany this notice. The exact unmodified source archive is also
+included under META-INF/licenses/jlayer/source/ in the mod artifact.
+
+JLayer is a separate Jar-in-Jar dependency. It is not shaded, renamed, modified,
+or combined with the CRMP implementation. You may replace or modify this library
+under its license, and reverse engineer the combined work for debugging those
+library modifications. No CRMP term restricts the LGPL rights of the library.
+
+JLayer is used solely to decode locally supplied MP3 files into PCM for the
+Minecraft sound engine. No private soundtrack recordings are included with it.

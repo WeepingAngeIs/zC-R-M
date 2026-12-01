@@ -7,7 +7,7 @@ modId="crmp"
 version="${mod_version}"
 displayName="Cobblemon Reactive Music Presets"
 authors="Anya"
-description='''Editable environment music presets with live server revisions, original example music, and verified audio caching.'''
+description='''Automatically uses a locally supplied Unyielding songpack, with a persistent player preset switch, original standalone fallback audio, and live server revisions. No private soundtrack recordings are included.'''
 
 [[dependencies.crmp]]
 modId="neoforge"
@@ -30,3 +30,4 @@ type="required"
 versionRange="[1.21.1,1.21.2)"
 ordering="NONE"
 side="BOTH"
+

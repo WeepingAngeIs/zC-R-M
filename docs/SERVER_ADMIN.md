@@ -2,6 +2,8 @@
 
 CRMP can run on a dedicated NeoForge server and on clients. The server stores and distributes rules; clients play music. The protocol is optional, so a client without CRMP can join but will not receive its soundtrack rules.
 
+Since beta.2, each player has a persistent preset choice. Automatic uses a local Unyielding ZIP when present and ignores only the exact untouched revision-zero example served by beta.1; a deliberate operator apply/edit produces a new revision and is honored after staging. Server mode follows all revisions. Explicit Unyielding, Standalone and Custom modes retain their local music while receiving the offered revision without downloading its audio. A `ready` report can therefore mean “received; local preset selected,” rather than that the server soundtrack is playing. Title-menu music always stays local.
+
 ## Files
 
 On first server start CRMP creates:
@@ -56,3 +58,4 @@ The policy is reread when a preset is validated or applied; no restart is needed
 Only an authorized administrator can introduce a new descriptor through these commands. A client's status packet is a bounded diagnostic message and cannot change presets, filenames, policy or URLs. Downloads, cache verification, safe resource-pack preparation and client reload are handled by the client.
 
 The shipped audio is original example audio. Names such as Route 111 and Rainbow Beach describe Anya's desired mappings; they do not grant redistribution rights to commercial tracks. Private replacement audio must be supplied separately.
+

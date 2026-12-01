@@ -3,6 +3,8 @@
 Target: Minecraft 1.21.1, NeoForge 21.1.249, Java 21. Mod id `crmp`, base package `dev.anya.crmp`.
 Standalone replacement, no Reactive Music/Cobblemon hard dependency. Work only on supplied zC-R-M repository. All compilation, tests and audio generation run on free GitHub Actions; do not build or execute tests locally.
 
+Beta.2 adds an independent player-selection contract: Automatic imports the exact locally supplied Unyielding songpack and its ordered legacy rules, an untouched beta.1 fingerprint migrates safely, explicit local choices persist, and configured server revisions remain live. `LegacySongpack.Playlist.select` owns first-match YAML evaluation; the JSON `RuleEngine` contract below is unchanged. See current behavior and bounds in `ADMIN.md`, `PRESETS.md`, and `TESTING.md`. Private recordings never enter GitHub or hosted artifacts; hosted MP3 tests use original synthesized fixtures.
+
 ## Ownership
 
 - Core agent: `core/**` + core tests, schema/default-preset JSON. Pure Java/Gson, no Minecraft imports.
@@ -50,3 +52,4 @@ Client downloads at <=256 KiB/s default, off thread. Max ZIP 32 MiB, unpacked 12
 ## Required evidence
 
 Hosted unit coverage for selectors/priority/night/silence/weights/invalid updates/rollback/cache/failure/limits and real timing. Hosted dedicated-server and headless-client smoke desired, with disposable CI world only. Report unverified audio listening/full-modpack behavior explicitly; no local install or build.
+

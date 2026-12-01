@@ -21,6 +21,12 @@ expected = [
     'invalid-kept', 'online-rollback', 'cached-audio', 'cached-rules',
     'failed-audio-kept', 'explicit-silence', 'late-menu', 'late-joined',
 ]
+playlist_expected = [
+    'cold-menu', 'cold-plains', 'cold-beach', 'cold-external-yield', 'cold-resumed',
+    'cold-server-live', 'cold-preset-screen', 'cold-explicit-local', 'cold-switched',
+    'restart-preset-screen', 'migration-preset-screen', 'edited-preset-screen',
+    'missing-preset-screen', 'corrupt-preset-screen',
+]
 problems = []
 
 
@@ -35,20 +41,22 @@ def read_json(path, fallback):
 audit = read_json(out / 'archive-audit.json', [])
 related_jars = audit if isinstance(audit, list) else []
 smoke = read_json(out / 'hosted-smoke-summary.json', {'success': False})
+playlist_smoke = read_json(out / 'playlist/playlist-smoke-summary.json', {'success': False})
 captures = []
-for name in expected:
-    report = out / (name + '.json')
+checkpoints = [('', name) for name in expected] + [('playlist/', name) for name in playlist_expected]
+for prefix, name in checkpoints:
+    report = out / prefix / (name + '.json')
     record = read_json(report, {})
     screenshot = record.get('screenshot')
     entry = {
-        'checkpoint': name,
-        'result': f'build/ci/{name}.json' if report.exists() else None,
+        'checkpoint': prefix + name,
+        'result': f'build/ci/{prefix}{name}.json' if report.exists() else None,
         'status': 'no screenshot',
         'reason': 'The checkpoint was not reached or its capture did not finish.',
     }
     if screenshot:
         try:
-            expected_path = f'build/ci/screenshots/{name}.png'
+            expected_path = f'build/ci/{prefix}screenshots/{name}.png'
             if screenshot.get('path') != expected_path:
                 raise ValueError('Unexpected screenshot path')
             path = root / expected_path
@@ -65,15 +73,25 @@ for name in expected:
                 raise ValueError('Original PNG checksum mismatch')
             if record.get('sourceCommit') != commit or record.get('runId') != run_id or record.get('runAttempt') != attempt:
                 raise ValueError('Capture provenance belongs to a different commit/run/attempt')
-            entry.update(status='captured', reason=None, screenshot=screenshot)
+            if prefix == 'playlist/':
+                loaded_hash = record.get('packagedRuntime', {}).get('jarSha256')
+                if not loaded_hash or loaded_hash not in {jar.get('sha256') for jar in related_jars}:
+                    raise ValueError('Packaged-client capture does not identify the exact audited JAR')
+                entry['packaged_jar_sha256'] = loaded_hash
+            entry.update(status='captured', reason=None, screenshot=screenshot,
+                         runtime_source=record.get('runtimeSource'))
         except (OSError, ValueError, KeyError, struct.error) as error:
             entry.update(status='invalid screenshot', reason=str(error))
             problems.append(f'{name}: {error}')
     captures.append(entry)
 
 missing = [entry['checkpoint'] for entry in captures if entry['status'] != 'captured']
-if smoke.get('success') and missing:
-    problems.append('Successful runtime is missing required captures: ' + ', '.join(missing))
+missing_regression = [name for name in missing if not name.startswith('playlist/')]
+missing_playlist = [name for name in missing if name.startswith('playlist/')]
+if smoke.get('success') and missing_regression:
+    problems.append('Successful regression runtime is missing required captures: ' + ', '.join(missing_regression))
+if playlist_smoke.get('success') and missing_playlist:
+    problems.append('Successful playlist runtime is missing required captures: ' + ', '.join(missing_playlist))
 
 headless_checks = [
     {'scenario': 'Unit tests, rule selection, weights, persistence, and controlled transfer failures',
@@ -88,6 +106,15 @@ headless_checks = [
     {'scenario': 'Exact packaged JAR integrity and provenance',
      'screenshot': None, 'evidence': 'build/ci/archive-audit.json',
      'reason': 'Archive inspection has no in-game visual output.'},
+    {'scenario': 'Local-songpack MP3 decoding, exact rule choices, migration, and persisted player selection',
+     'screenshot': None, 'evidence': 'build/ci/playlist/*-finished.json, phase JSON, and process logs',
+     'reason': 'Nonvisual assertions use original synthesized MP3 fixtures; paired frames show the actual game and preset UI only.'},
+    {'scenario': 'Packaged client runtime and nested MP3 decoder isolation',
+     'screenshot': None, 'evidence': 'build/ci/playlist/packaged-probe-isolation.json and packagedRuntime in client results',
+     'reason': 'Classpath inspection plus in-process loaded-mod JAR checksum; graphical frames alone cannot prove packaging.'},
+    {'scenario': 'Minecraft 1.21.1 PCM buffer ownership implementation',
+     'screenshot': None, 'evidence': 'build/ci/pcm-ownership.json',
+     'reason': 'Read-only javap inspection of the hosted Minecraft classpath; no in-game visual output.'},
 ]
 index = {
     'artifact_name': artifact_name,
@@ -95,9 +122,11 @@ index = {
     'run_id': run_id,
     'run_attempt': attempt,
     'run_url': run_url,
-    'runtime_source': 'NeoForge development launches from this commit; CI harness excluded from the related packaged JAR.',
+    'runtime_source': 'Playlist clients load the exact audited production JAR plus an isolated CI probe. Earlier regression clients and dedicated servers use development classes from this same commit. Both scopes use NeoForge 21.1.249; no CI harness is in the deliverable.',
     'related_jar_audits': related_jars,
-    'runtime_success': bool(smoke.get('success')),
+    'runtime_success': bool(smoke.get('success')) and bool(playlist_smoke.get('success')),
+    'regression_runtime_success': bool(smoke.get('success')),
+    'playlist_runtime_success': bool(playlist_smoke.get('success')),
     'screenshots_complete': not missing and not problems,
     'captures': captures,
     'headless_checks': headless_checks,
@@ -107,6 +136,8 @@ index = {
         'Disposable CI flat world and synthetic accounts; no user worlds, player data, private packs, or credentials are included.',
         'Minecraft/NeoForge UI and original CRMP examples only; no private soundtrack or unauthorized assets.',
         'OpenAL null audio driver: no human listening claim.',
+        'Playlist fixture uses exact source rule text with newly synthesized MP3 tones. No private soundtrack bytes are included.',
+        'External-music yield is a synthetic recognized-music event, not a full Cobblemon battle-engine test.',
         'Future whole-run runtime timing includes synchronous framebuffer/PNG capture overhead.',
         'A later visual demo must identify its own run and scope and cannot fill missing captures from this run.',
     ],
@@ -118,7 +149,8 @@ lines = [
     f'- Artifact: `{artifact_name}`',
     f'- Commit: `{commit}`',
     f'- Run: [{run_id}, attempt {attempt}]({run_url})',
-    f'- Runtime completed: `{bool(smoke.get("success"))}`',
+    f'- Regression runtime completed: `{bool(smoke.get("success"))}`',
+    f'- Playlist runtime completed: `{bool(playlist_smoke.get("success"))}`',
     f'- Required captures complete: `{index["screenshots_complete"]}`',
     '', index['runtime_source'], '',
     'The PNGs are original captures. They show visual context; use the paired JSON/logs for audio and server assertions.',
@@ -131,7 +163,8 @@ if not related_jars:
 lines += ['', '## Client scenarios', '', '| Checkpoint | Original screenshot | Runtime result |', '|---|---|---|']
 for entry in captures:
     name = entry['checkpoint']
-    shot = f'[PNG](screenshots/{name}.png)' if entry['status'] == 'captured' else '**No screenshot**'
+    image_path = entry.get('screenshot', {}).get('path', '').removeprefix('build/ci/')
+    shot = f'[PNG]({image_path})' if entry['status'] == 'captured' else '**No screenshot**'
     result = f'[JSON]({name}.json)' if entry['result'] else 'Not reached'
     lines.append(f'| {name} | {shot} | {result} |')
 lines += ['', '## Checks with no screenshot', '']
@@ -149,3 +182,4 @@ if summary_path:
         summary.write('See `build/ci/EVIDENCE.md` and `evidence-index.json` inside the artifact for scenarios, checksums, and limits.\n')
 if problems:
     raise SystemExit('\n'.join(problems))
+

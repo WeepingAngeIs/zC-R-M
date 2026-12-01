@@ -2,9 +2,32 @@
 
 Presets use strict UTF-8 JSON, schema version 1. Unknown fields, duplicate keys, wrong types, missing sound references, invalid namespaced IDs, nonfinite values and out-of-range settings are rejected with a JSON path in the error. Comments are not JSON; keep notes in adjacent documentation. Whitespace and indentation are editable.
 
-The full starter is `src/main/resources/presets/cobblemon.json`. The server copies it to `config/crmp/presets/cobblemon.json`; the client keeps its independent profile at `config/crmp/client.json`.
+The full standalone JSON starter is `src/main/resources/presets/cobblemon.json`. The server copies it to `config/crmp/presets/cobblemon.json`; Custom mode reads the independent `config/crmp/client.json`. Automatic mode instead prefers the locally supplied Unyielding songpack when present. A separate persistent selection controls that choice.
 
-## How a rule wins
+## Local Unyielding songpack
+
+The legacy import reads `ReactiveMusic.yaml`, `MANIFEST.json` and `TRACK_ALIASES.txt` from the exact local v4 ZIP; it does not recreate the playlist from examples. The verified reference is the nested v4 file in the supplied Unyielding 1.0.14 archive: 124092486 bytes, ZIP SHA-256 `1796ac6540e7bd9b57ba22f0333b9c9a065ce7282f370cf3161bbf233595ffb5`. Its internal version is 2.3.6. The metadata-only fixture contains the exact YAML (SHA-256 `60fc974b5402c7d861fe826709fb55d300037d554a0cbd17d7bf46c473a6d019`), 92 entries and 32 aliases. No recordings or real per-track hashes are distributed.
+
+**First matching entry in source order wins.** All strings in an entry's `events` list are ANDed; alternatives separated by `||` within one string are ORed. Namespaced biome and dimension IDs match exactly. Legacy unnamespaced biome names match the biome path as a substring. Namespaced biome tags match actual synchronized tags; legacy categories map to supported Minecraft/common/Forge tag equivalents. Day/night, rain/snow/storm, underwater and cave conditions use the same captured world context as JSON rules. Special dimension names OVERWORLD/NETHER/END resolve to vanilla dimension IDs. Duplicate aliases within a pool retain their relative selection weight.
+
+| Actual source location | Pool / precedence |
+|---|---|
+| Night beach rule, including Rainbow Beach | `plains_night`; first source entry |
+| Other beach rule, including Rainbow Beach | `time_gear`; before generic cave/underwater checks |
+| Dimension-specific rules | Keep their original positions before generic caves |
+| Desert/savanna day | `route111_desert` |
+| Badlands day | `route111_badlands` |
+| Plains day / night | `pewter` / `plains_night` |
+| Generic daytime cave | `mtmoon_frlg`, `mtmoon_soulsilver`, `meteor_falls`, `ruins_alph` |
+| Generic nighttime cave | `cave_night` |
+| Credits | `distortion`; no world context required |
+| Final Overworld fallback | `virbank`, `driftveil`, `pewter`, `azalea`, `rustboro` |
+
+This source's final Overworld entry is unconditional, and its underwater rule is late in the file. Consequently an unmatched night biome can reach the town pool, and beach rules can outrank cave/underwater rules. The importer preserves those actual decisions as requested; the earlier standalone example policy below is not silently imposed on this playlist. Edit local metadata deliberately if a different policy is wanted, keeping its manifest consistent.
+
+The file supplies `SHORT` switch/delay settings and both force flags on every rule. CRMP retains those metadata values, chooses the same ordered pools, and applies its own one-voice transition controller: 20-tick context checks, 20-tick boundary settling, 20-tick sequential fades and no minimum hold for these forced rules. This is source mapping/priority preservation, not a claim of identical old-mod scheduling timings. Unsupported syntax is rejected rather than guessed. The v4 file has a credits rule but no menu rule; original CRMP title music stays independent. Track gains remain 1.0 so the supplied recordings' existing mastering is preserved.
+
+## How a JSON rule wins
 
 1. Disabled rules do not participate.
 2. The rule's context selectors must match. Different selector fields are combined with AND.
@@ -13,7 +36,7 @@ The full starter is `src/main/resources/presets/cobblemon.json`. The server copi
 5. A winning `silence: true` rule deliberately plays nothing. It is not a request to try a lower rule or vanilla music.
 6. If no rule matches while the preset is enabled, CRMP remains silent and blocks vanilla music.
 
-Default priorities:
+Standalone JSON example priorities (not the imported YAML's precedence):
 
 | Priority | Rule |
 |---:|---|
@@ -104,3 +127,4 @@ Effective volume is the track's `volume` × the song choice's `volume` × `setti
 - The numeric revision is assigned monotonically by the server when applying or rolling back. The normalized JSON also has a SHA-256 digest.
 
 Cobblemon battle compatibility yields ambient playback to recognizable battle sound events and other music when `respectOtherMusic` is true. It does not infer wild/trainer/legendary battle states or replace Cobblemon's battle scheduler.
+

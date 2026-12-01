@@ -28,9 +28,10 @@ public final class ServerSmoke {
             var result = Map.of("ticks", TICKS.size(), "meanMs", TICKS.stream().mapToDouble(Double::doubleValue).average().orElse(0),
                 "p95Ms", TICKS.get((int) (TICKS.size() * .95)), "maxMs", TICKS.getLast(),
                 "environment", "GitHub hosted Ubuntu dedicated server; disposable flat world; no full modpack");
-            Path out = Path.of("../../build/ci/server-timing.json"); Files.createDirectories(out.getParent());
+            Path out = Path.of(System.getProperty("crmp.ciOutput", "../../build/ci")).resolve("server-timing.json"); Files.createDirectories(out.getParent());
             Files.writeString(out, new GsonBuilder().setPrettyPrinting().create().toJson(result));
             System.out.println("CRMP_SERVER_TIMING " + result);
         } catch (Exception error) { throw new RuntimeException(error); }
     }
 }
+

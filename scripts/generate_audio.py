@@ -59,9 +59,11 @@ def generate(destination: Path):
     }, indent=2) + '\n', encoding='utf-8')
     provenance = {'generator': 'scripts/generate_audio.py', 'original_procedural_audio': True,
                   'sampled_third_party_audio': False, 'duration_seconds_each': SECONDS,
+                  'license': 'CC0-1.0', 'license_file': 'LICENSE-EXAMPLE-AUDIO.txt',
                   'tracks': list(THEMES)}
     (destination / 'EXAMPLE_AUDIO_PROVENANCE.json').write_text(json.dumps(provenance, indent=2) + '\n')
 
 
 if __name__ == '__main__':
     generate(Path(sys.argv[1]))
+

@@ -12,7 +12,7 @@ jobs:
   hosted-test:
     name: Java 21 / NeoForge 1.21.1
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 55
     env:
       LIBGL_ALWAYS_SOFTWARE: 'true'
       ALSOFT_DRIVERS: 'null'
@@ -29,9 +29,11 @@ jobs:
       - name: Install audio and headless display tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg xvfb libgl1-mesa-dri mesa-utils
       - name: Build and unit tests
-        run: gradle --no-daemon build --stacktrace
+        run: gradle --no-daemon build inspectPcmOwnership --stacktrace
       - name: Dedicated server and client smoke
         run: python3 scripts/hosted_smoke.py
+      - name: Local songpack defaults and player selection smoke
+        run: python3 scripts/playlist_smoke.py
       - name: Archive audit
         if: always()
         run: python3 scripts/audit_jar.py
@@ -53,3 +55,4 @@ jobs:
             run/ci-server/logs/latest.log
             run/ci-client/logs/latest.log
             run/ci-late-client/logs/latest.log
+

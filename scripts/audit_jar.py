@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sys
 import zipfile
+import io
 
 out = Path('build/ci')
 out.mkdir(parents=True, exist_ok=True)
@@ -19,9 +20,26 @@ for path in jars:
         names = jar.namelist()
         assert len(names) == len(set(names)), 'Duplicate archive entries'
         assert all(not x.startswith('/') and '..' not in Path(x).parts for x in names), 'Unsafe entry path'
-        assert not any(x.startswith('dev/anya/crmp/dev/') for x in names), 'CI harness leaked into shipped JAR'
+        assert not any(x.startswith(('dev/anya/crmp/dev/', 'dev/anya/crmp/probe/')) for x in names), 'CI harness leaked into shipped JAR'
         assert not any(x.endswith(('.exe', '.bat', '.sh', '.dll', '.so')) for x in names), 'Unexpected executable/native file'
         assert not any(x.startswith(('net/minecraft/', 'net/neoforged/', 'com/cobblemon/', 'circuitlord/')) for x in names), 'Third-party implementation bundled'
+        assert not any(x.lower().endswith(('.mp3', '.wav', '.zip')) for x in names), 'Private/fixture soundtrack payload leaked into JAR'
+        nested = [x for x in names if x.startswith('META-INF/jarjar/') and x.endswith('.jar')]
+        assert len(nested) == 1 and 'jlayer' in nested[0].lower(), 'Expected only the pinned licensed MP3 decoder'
+        nested_bytes = jar.read(nested[0])
+        with zipfile.ZipFile(io.BytesIO(nested_bytes)) as decoder:
+            assert decoder.testzip() is None, 'Nested decoder CRC failure'
+            assert any(x.startswith('javazoom/jl/decoder/') and x.endswith('.class') for x in decoder.namelist())
+            assert not any(x.lower().endswith(('.mp3', '.ogg', '.wav', '.exe', '.dll', '.so')) for x in decoder.namelist())
+        decoder_sources = [x for x in names if x.startswith('META-INF/licenses/jlayer/source/') and x.endswith('.jar')]
+        assert len(decoder_sources) == 1, 'Matching LGPL decoder sources are missing'
+        with zipfile.ZipFile(io.BytesIO(jar.read(decoder_sources[0]))) as sources:
+            assert sources.testzip() is None
+            assert any(x.endswith('.java') for x in sources.namelist())
+            assert not any(x.lower().endswith(('.mp3', '.ogg', '.wav', '.exe', '.dll', '.so')) for x in sources.namelist())
+        assert any(x.startswith('META-INF/licenses/jlayer/NOTICE') for x in names)
+        assert any(x.startswith('META-INF/licenses/jlayer/LGPL-2.1') for x in names)
+        assert 'LICENSE-EXAMPLE-AUDIO.txt' in names
         assert 'META-INF/neoforge.mods.toml' in names
         assert 'presets/cobblemon.json' in names
         tracks = sorted(x for x in names if x.endswith('.ogg'))
@@ -30,12 +48,19 @@ for path in jars:
             assert jar.read(track).startswith(b'OggS'), 'Not an Ogg stream: ' + track
         provenance = json.loads(jar.read('EXAMPLE_AUDIO_PROVENANCE.json'))
         assert provenance['original_procedural_audio'] and not provenance['sampled_third_party_audio']
+        assert provenance['license'] == 'CC0-1.0'
         record = {'file': str(path), 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(),
                   'commit': os.environ.get('GITHUB_SHA'), 'run_id': os.environ.get('GITHUB_RUN_ID'),
                   'entries': len(names), 'original_audio': tracks, 'test_harness_excluded': True,
-                  'third_party_code_bundled': False, 'crc_error': jar.testzip()}
+                  'third_party_code_bundled': True,
+                  'licensed_decoder': {'coordinate': 'javazoom:jlayer:1.0.1', 'path': nested[0],
+                      'sha256': hashlib.sha256(nested_bytes).hexdigest(), 'license': 'LGPL-2.1-or-later',
+                      'matching_source_archive': decoder_sources[0]},
+                  'private_recordings_bundled': False, 'example_audio_license': 'CC0-1.0',
+                  'crc_error': jar.testzip()}
         assert record['crc_error'] is None
         reports.append(record)
         (out / (path.name + '.sha256')).write_text(record['sha256'] + '  ' + path.name + '\n')
 (out / 'archive-audit.json').write_text(json.dumps(reports, indent=2) + '\n')
 print(json.dumps(reports, indent=2))
+

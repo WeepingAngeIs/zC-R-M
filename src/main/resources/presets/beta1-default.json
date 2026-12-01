@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "id": "cobblemon",
+  "name": "Cobblemon Adventure",
+  "revision": 0,
+  "settings": {
+    "enabled": true,
+    "contextPollTicks": 20,
+    "settleTicks": 40,
+    "minPlayTicks": 600,
+    "fadeTicks": 40,
+    "deepUndergroundY": 0,
+    "undergroundDepth": 12,
+    "masterVolume": 0.65,
+    "respectOtherMusic": true
+  },
+  "tracks": {
+    "menu": { "sound": "crmp:menu", "volume": 1.0 },
+    "route_111": { "sound": "crmp:route_111", "volume": 1.0 },
+    "rainbow_beach": { "sound": "crmp:rainbow_beach", "volume": 1.0 },
+    "night": { "sound": "crmp:night", "volume": 1.0 },
+    "cave": { "sound": "crmp:cave", "volume": 1.0 },
+    "underwater": { "sound": "crmp:underwater", "volume": 1.0 },
+    "dimension": { "sound": "crmp:dimension", "volume": 1.0 },
+    "explore": { "sound": "crmp:explore", "volume": 1.0 }
+  },
+  "rules": [
+    {
+      "id": "main_menu",
+      "priority": 2000,
+      "match": { "screen": "menu" },
+      "force": true,
+      "fadeTicks": 20,
+      "minPlayTicks": 0,
+      "songs": [{ "track": "menu", "weight": 1, "volume": 1.0 }]
+    },
+    {
+      "id": "underwater",
+      "priority": 1400,
+      "match": { "screen": "world", "underwater": true },
+      "force": true,
+      "minPlayTicks": 100,
+      "songs": [{ "track": "underwater", "weight": 1, "volume": 1.0 }]
+    },
+    {
+      "id": "deep_underground",
+      "priority": 1300,
+      "match": { "screen": "world", "depth": "deep" },
+      "force": true,
+      "minPlayTicks": 200,
+      "songs": [{ "track": "cave", "weight": 1, "volume": 0.8 }]
+    },
+    {
+      "id": "underground",
+      "priority": 1200,
+      "match": { "screen": "world", "depth": "underground" },
+      "force": true,
+      "minPlayTicks": 200,
+      "songs": [{ "track": "cave", "weight": 1, "volume": 1.0 }]
+    },
+    {
+      "id": "night",
+      "priority": 1100,
+      "match": { "screen": "world", "time": "night", "depth": "surface", "underwater": false },
+      "force": true,
+      "songs": [{ "track": "night", "weight": 1, "volume": 1.0 }]
+    },
+    {
+      "id": "dimension_nether",
+      "priority": 1000,
+      "match": { "screen": "world", "dimensions": ["minecraft:the_nether"] },
+      "force": true,
+      "songs": [{ "track": "dimension", "weight": 1, "volume": 1.0 }]
+    },
+    {
+      "id": "dimension_end",
+      "priority": 1000,
+      "match": { "screen": "world", "dimensions": ["minecraft:the_end"] },
+      "force": true,
+      "songs": [{ "track": "dimension", "weight": 1, "volume": 0.9 }]
+    },
+    {
+      "id": "dimension_twilight_forest",
+      "priority": 1000,
+      "match": { "screen": "world", "dimensions": ["twilightforest:twilight_forest"] },
+      "force": true,
+      "songs": [{ "track": "dimension", "weight": 1, "volume": 0.9 }]
+    },
+    {
+      "id": "dimension_aether",
+      "priority": 1000,
+      "match": { "screen": "world", "dimensions": ["aether:the_aether"] },
+      "force": true,
+      "songs": [{ "track": "dimension", "weight": 1, "volume": 1.0 }]
+    },
+    {
+      "id": "dimension_eternal_starlight",
+      "priority": 1000,
+      "match": { "screen": "world", "dimensions": ["eternal_starlight:starlight"] },
+      "force": true,
+      "songs": [{ "track": "dimension", "weight": 1, "volume": 0.85 }]
+    },
+    {
+      "id": "storm",
+      "priority": 900,
+      "match": { "screen": "world", "weather": "thunder", "depth": "surface" },
+      "songs": [{ "track": "cave", "weight": 1, "volume": 0.85 }]
+    },
+    {
+      "id": "rain",
+      "priority": 800,
+      "match": { "screen": "world", "weather": "rain", "depth": "surface" },
+      "songs": [{ "track": "night", "weight": 1, "volume": 0.85 }]
+    },
+    {
+      "id": "snow",
+      "priority": 800,
+      "match": { "screen": "world", "weather": "snow", "depth": "surface" },
+      "songs": [{ "track": "explore", "weight": 1, "volume": 0.85 }]
+    },
+    {
+      "id": "desert_savanna_day",
+      "priority": 700,
+      "match": {
+        "screen": "world",
+        "dimensions": ["minecraft:overworld"],
+        "biomes": ["minecraft:desert", "minecraft:savanna", "minecraft:savanna_plateau", "minecraft:windswept_savanna"],
+        "biomeContains": ["biomesoplenty:desert", "biomesoplenty:savanna", "biomeswevegone:desert", "biomeswevegone:savanna"],
+        "biomeTags": ["c:is_desert", "c:is_savanna"],
+        "time": "day",
+        "depth": "surface",
+        "underwater": false
+      },
+      "songs": [{ "track": "route_111", "weight": 1, "volume": 1.0 }]
+    },
+    {
+      "id": "beach_day",
+      "priority": 700,
+      "match": {
+        "screen": "world",
+        "dimensions": ["minecraft:overworld"],
+        "biomes": ["minecraft:beach", "minecraft:snowy_beach", "minecraft:stony_shore"],
+        "biomeContains": ["biomesoplenty:beach", "biomeswevegone:beach"],
+        "biomeTags": ["minecraft:is_beach", "c:is_beach"],
+        "time": "day",
+        "depth": "surface",
+        "underwater": false
+      },
+      "songs": [{ "track": "rainbow_beach", "weight": 1, "volume": 1.0 }]
+    },
+    {
+      "id": "world_day",
+      "priority": 100,
+      "match": { "screen": "world", "time": "day" },
+      "songs": [{ "track": "explore", "weight": 1, "volume": 1.0 }]
+    },
+    {
+      "id": "world_fallback",
+      "priority": 0,
+      "match": { "screen": "world" },
+      "songs": [{ "track": "night", "weight": 1, "volume": 1.0 }]
+    }
+  ],
+  "audio": null
+}
+

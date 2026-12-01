@@ -4,3 +4,8 @@ run/
 *.log
 .idea/
 *.iml
+*.mp3
+*.wav
+*.zip
+private-source/
+

@@ -1,6 +1,8 @@
 # Verification scope
 
-All compilation and test execution are restricted to the repository's free, standard GitHub-hosted Ubuntu runner. The `scripts/hosted_smoke.py` script refuses a local invocation. No existing player instance, server, or world is used.
+All compilation and test execution are restricted to the repository's free, standard GitHub-hosted Ubuntu runner, using Minecraft 1.21.1, NeoForge 21.1.249 and Java 21. The runtime scripts refuse a local invocation. No existing player instance, server, or world is used.
+
+The beta.2 checks below are configured verification gates, **not a claim that they have already passed**. Use the commit, run, exact JAR checksum and successful steps in the resulting artifact to establish coverage. A failed run may upload partial diagnostic evidence.
 
 ## Automated evidence
 
@@ -15,15 +17,43 @@ The workflow runs:
 7. A full client resource reload, invalid server update retention, rollback and subsequent login by a separate fresh client.
 8. A real original Ogg bundle seeded into the production hash cache, full decoding and Minecraft custom resource-pack activation, same-hash rule edits without reload, deliberate silence, and a real HTTPS request rejected for a manifest-size mismatch while the previous profile remains playable.
 9. Runtime rule-evaluation and dedicated-server tick timing, recorded with the environment.
-10. An audit of the exact delivered JAR: SHA-256, byte count, ZIP CRC, required assets, eight original Ogg examples, no third-party implementation classes, no executable payloads, and exclusion of the CI harness.
+10. A separate packaged-client probe for local songpack defaults, actual MP3 decoding, player selection, migration and rejected input, described below.
+11. Read-only `javap` inspection of Minecraft's `SoundBuffer` and `Channel` on the actual Gradle-resolved classpath. `build/ci/pcm-ownership.json` records relevant allocation/free and stream-consumption instructions. This is implementation evidence with no screenshot, not a replacement for the streaming runtime checks.
+12. An audit of the exact delivered JAR: SHA-256, byte count, ZIP CRC, required assets, eight original Ogg examples, and exclusion of all CI harness classes. The approved third-party exception is the unmodified JLayer 1.0.1 decoder, its jar-in-jar metadata, matching source archive and LGPL notices. The audit checks that bundle explicitly and rejects unexpected nested code, executable payloads and soundtrack files. The production JAR does contain this documented third-party decoder; it is not a third-party-code-free archive.
 
-Read `build/ci/hosted-smoke-summary.json`, phase-marker JSON, test XML, process logs and `archive-audit.json` from the specific workflow artifact. A failed build may still upload diagnostic files; only a run whose required steps succeed establishes the corresponding coverage.
+Read `build/ci/hosted-smoke-summary.json`, `build/ci/playlist/playlist-smoke-summary.json`, phase-marker JSON, test XML, process logs and `build/ci/archive-audit.json` from the specific workflow artifact. Only a run whose required steps succeed establishes the corresponding coverage.
+
+### Packaged-client playlist checks
+
+`scripts/playlist_smoke.py` creates 32 short, original sine-wave MP3s in the hosted runner. They use the real v4 pack's 32 safe aliases and the exact metadata-only `src/test/resources/legacy/unyielding-v4/ReactiveMusic.yaml` fixture, with 92 ordered entries. The synthetic ZIP has a newly generated manifest containing only these fixture recordings' hashes. The private recordings, private archive and original soundtrack manifest are never copied into the repository or hosted artifacts. Generated MP3 files and their ZIPs also stay outside the uploaded evidence; their provenance and test results are retained.
+
+The production JAR built by this run is copied into each disposable playlist client's `mods/` directory. A separate `packagedProbe` source set, registered as `crmp_probe`, supplies the test driver. The run's classpath gate rejects production source output and external JLayer dependencies. Each client then checks the actual FML-loaded CRMP mod file against the exact deliverable's SHA-256 and resolves the decoder supplied by that JAR. These playlist clients therefore exercise the packaged mod, including its nested decoder. The probe is absent from the deliverable. The dedicated server used by the probe and the older regression clients use development classes from the same tested commit; they are labelled separately.
+
+The packaged-client cases are:
+
+| Case | Required assertions |
+|---|---|
+| Cold start with the exact-named local ZIP | Automatic mode imports all 32 synthetic MP3s, selects local Unyielding over an untouched revision-zero server default, and keeps title music separate from world music. No world fallback voice may start before first-run selection resolves. |
+| First world track and biome change | In a real daytime plains context, the source playlist selects `pewter`; changing the disposable region to `minecraft:beach` selects `time_gear`. Returned MP3 PCM must increase. This runtime beach fixture is vanilla beach; exact source ordering and modded biome strings are also covered by the rule tests. |
+| External music | A real original CRMP sound played through the external-music path stops ambient MP3 playback; the playlist resumes afterward. This is a synthetic external-music event, not a Cobblemon battle-engine test. |
+| Live server and deliberate local choice | Automatic mode accepts an intentionally applied server revision. Pressing the actual Unyielding button then overrides it with the local playlist and reuses verified audio without repeating all MP3 validation. |
+| Switch and fresh restart | The actual Standalone fallback button changes playback. A fresh Minecraft process, using the unchanged client directory, must retain that deliberate selection. |
+| Untouched beta.1 migration | The frozen beta.1 JSON resolves to automatic local Unyielding when the ZIP is present; the original JSON bytes remain intact. |
+| Edited beta.1 selection | A deliberately edited JSON remains Custom JSON; the original bytes are preserved. |
+| Missing local ZIP | Automatic mode resolves to the clearly identified Standalone fallback. |
+| Corrupt local audio | A valid synthetic ZIP and matching hash manifest contain deliberately invalid `pewter.mp3` data. The production MP3 validator must reject it, show an error and retain the selected mode while using fallback. |
+
+The plain JVM tests additionally cover the full source ordering and import/cache bounds without loading Minecraft. Their results have no in-game screenshots. Packaged-client observations, migration assertions and decoder counters are recorded in the paired playlist JSON; a screenshot alone does not establish them.
 
 ## Original screenshots and one evidence artifact
 
-The next hosted verification run uses one artifact named `crmp-evidence-<run-id>-<attempt>`. It includes the exact JAR, audit, logs/results, original PNGs under `build/ci/screenshots/`, a readable `build/ci/EVIDENCE.md`, and a machine-readable `build/ci/evidence-index.json`.
+The hosted verification run uses one artifact named `crmp-evidence-<run-id>-<attempt>`. It includes the exact JAR, audit, logs/results, original PNGs, a readable `build/ci/EVIDENCE.md`, and a machine-readable `build/ci/evidence-index.json`. It requires 26 original captures: 12 for the source-based regression and 14 for the packaged-client playlist cases.
 
 The CI-only client harness captures Minecraft's unmodified framebuffer before publishing the corresponding phase result, so the driver cannot start the next connection, resource reload, or administrator change before that capture finishes. World checkpoints wait for an unobstructed world view. No captions, crops, retouching, generated images, or private packs are inserted into the originals. Scenario names and provenance are kept in the index and paired JSON.
+
+### Source-based regression: 12 captures
+
+These originals are under `build/ci/screenshots/`. They show clients launched from development classes from the tested commit, with the CI harness excluded from the associated JAR. Do not describe these 12 captures as a direct packaged-JAR launch.
 
 | Capture | Scenario |
 |---|---|
@@ -40,9 +70,30 @@ The CI-only client harness captures Minecraft's unmodified framebuffer before pu
 | `late-menu.png` | Fresh later client's menu before connecting |
 | `late-joined.png` | Fresh later client in the world with the current revision |
 
-Each original PNG has a SHA-256, dimensions, scenario, and capture time, paired with its source commit and Actions run/attempt. The index also identifies the related packaged JAR's exact SHA-256. Runtime probes launch the development classes from that commit with a CI-only harness; the harness is excluded from the packaged JAR. Do not describe the probe as directly launching the packaged JAR.
+### Packaged-client playlist probe: 14 captures
 
-Screenshots show **visual context only**. Playback, silence, overlap suppression, transfers, validation, and revision correctness require the paired JSON/logs. Unit checks, dedicated-server checks, and archive audits have **no screenshot**. A successful smoke run with missing required captures fails the evidence-index step; a failed run keeps available evidence and identifies what is absent. Future whole-run runtime measurements include framebuffer/PNG capture overhead and must be labelled accordingly.
+These originals are under `build/ci/playlist/screenshots/`. Their paired result records identify the exact production JAR actually loaded by FML and the separate CI probe's scope.
+
+| Capture | Scenario |
+|---|---|
+| `cold-menu.png` | First startup with imported local playlist and separate title music |
+| `cold-plains.png` | World context for actual daytime plains selection and MP3 playback |
+| `cold-beach.png` | World context for the source playlist's dedicated beach slot |
+| `cold-external-yield.png` | Ambient playlist yields to the synthetic external-music event |
+| `cold-resumed.png` | Local MP3 playback resumes after external music stops |
+| `cold-server-live.png` | Automatic mode follows a deliberately applied server revision |
+| `cold-preset-screen.png` | Actual player-side preset switch before local selection |
+| `cold-explicit-local.png` | Deliberate local Unyielding selection overrides the server preset |
+| `cold-switched.png` | Standalone fallback switch completed through the actual screen |
+| `restart-preset-screen.png` | Fresh process preserves the deliberate Standalone selection |
+| `migration-preset-screen.png` | Untouched beta.1 defaults migrate to automatic local selection |
+| `edited-preset-screen.png` | Edited beta.1 defaults remain Custom JSON |
+| `missing-preset-screen.png` | Missing local pack is clearly reported with fallback |
+| `corrupt-preset-screen.png` | Corrupt MP3 input is rejected with a visible status |
+
+Each original PNG has a SHA-256, dimensions, scenario and capture time, paired with its source commit and Actions run/attempt. The index identifies the associated JAR's exact SHA-256 and requires each packaged-client capture's loaded-JAR checksum to match the archive audit. The runtime scopes remain explicit in the index and phase records.
+
+Screenshots show **visual context and the real preset UI only**. Playback, silence, overlap suppression, transfers, validation, migration and revision correctness require the paired JSON/logs. Unit checks, dedicated-server checks, classpath checks, archive audits and `javap` inspection have **no screenshot**. A successful smoke run with missing required captures fails the evidence-index step; a failed run keeps available evidence and identifies what is absent. Whole-run runtime measurements include framebuffer/PNG capture overhead and must be labelled accordingly.
 
 Keep original captures from this same run together. A separate visual demo must identify its own run and scope and cannot stand in for an earlier headless test. Only synthetic CI accounts, a disposable world, Minecraft/NeoForge UI, and original CRMP assets are used; no user worlds, player data, credentials, or private soundtrack assets belong in the artifact.
 
@@ -50,14 +101,15 @@ Keep original captures from this same run together. A separate visual demo must 
 
 [Run 46508333520](https://github.com/WeepingAngeIs/zC-R-M/actions/runs/46508333520) tested commit `35191bf643d9c91f1064a5c16abfc4c2a2426363`. Its existing artifact is `crmp-test-35191bf643d9c91f1064a5c16abfc4c2a2426363`, and its exact JAR SHA-256 is `861593a2dbc8344694eca786b3242670239ed46f0d5360b12b8464017b5ec96e`.
 
-That completed run has 54 passing automated tests, dedicated-server and two headless-client results, logs, and the archive audit. **It contains no screenshots.** Preserve and link that evidence without rerunning it merely to repeat the checks or attach later images. The screenshot-harness update is committed with `[skip ci]` and awaits a future hosted run; the old green run does not validate the new capture implementation.
+That completed run has 54 passing automated tests, dedicated-server and two headless-client results, logs, and the archive audit. **It contains no screenshots.** Preserve and link that evidence without rerunning it merely to repeat the checks or attach later images. Screenshot support first appeared in an unexecuted `[skip ci]` update. Neither that update nor the old green run validates the beta.2 playlist, packaged-probe or capture changes; those require their own successful hosted run.
 
 ## Limits of those results
 
-The automated client uses Mesa software rendering and OpenAL's null audio driver. It proves that the Minecraft sound engine accepts and runs the expected streaming voice and that the vanilla overlap probe is rejected. It is not a human listening test or a measurement of Anya's hardware.
+The automated clients use Mesa software rendering and OpenAL's null audio driver. Successful runtime assertions establish that Minecraft accepts and runs the expected streaming voice and rejects the tested overlap paths. They do not constitute a human listening test or a measurement of Anya's hardware. MP3 fixture success does not verify decoding, audible balance or playback of Anya's actual private recordings; those recordings are not used by hosted tests.
 
 Minimal hosted runtime tests do not contain the full Cobblemon Unyielding modpack. Cobblemon's recognizable battle music compatibility, FancyMenu interactions, dimension-specific heightmap/time quirks, shader behavior and listening balance need a separate authorized full-pack test. This work does not install or launch the user's pack.
 
-Downloader tests use controlled transports for precise truncation, corruption, size and bandwidth failures. An actual administrator's future audio host, TLS service, bandwidth and permissions cannot be verified before that host and bundle are supplied. The artifact includes original audio and does not need an external host to work.
+Downloader tests use controlled transports for precise truncation, corruption, size and bandwidth failures. An actual administrator's future audio host, TLS service, bandwidth and permissions cannot be verified before that host and bundle are supplied. The delivered mod contains original fallback Ogg examples and the licensed decoder; private local songpacks remain separately supplied files. Hosted fixture MP3s are not included in the evidence artifact.
 
 No CurseForge/Modrinth submission, release publication, default-branch merge or live installation is performed by this workflow.
+

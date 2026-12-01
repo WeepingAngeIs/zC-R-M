@@ -1,26 +1,40 @@
 # Cobblemon Reactive Music Presets
 
-A standalone Minecraft **1.21.1 / NeoForge 21.1.249+** client/server music mod made for Anya's Cobblemon Unyielding mapping style. Test version **0.1.0-beta.1**. Java 21.
+A standalone **Minecraft 1.21.1 / NeoForge 21.1.249 / Java 21** client/server music mod. Test version **0.1.0-beta.2**.
 
-The client plays music; the server distributes validated rules. It works without a server connection and without Cobblemon installed. The bundled Cobblemon-first preset includes eight **original procedurally generated example ambiences**. Commercial Pokémon music is not included. `route_111` and `rainbow_beach` are mapping slot names referencing the requested assignments, not copies of those compositions.
+## Unyielding's local playlist is automatic
 
-This is a separate scheduler and replaces Reactive Music in a test profile. The loader prevents both schedulers from running together. No existing instance, server, or world is modified by this repository or its hosted tests.
+On first launch, CRMP looks for the player's existing file:
 
-## Default behavior
+```
+resourcepacks/Cobblemon-Unyielding-ReactiveMusic-UwU-v4.zip
+```
 
-- Desert and savanna share the same daytime pool.
-- Beaches have their own pool.
-- Underwater and deep-underground rules outrank ordinary surface biome rules.
-- Nighttime has an eerie original pool, including unmatched biomes; daytime/town pools cannot leak into the night fallback.
-- Menu music starts from the local profile independently of the server.
-- Dimensions have explicit rules, with complete world fallbacks.
-- Explicit silence suppresses music without enabling a vanilla fallback.
+This is a legacy **songpack**, not a Minecraft resource pack. Leave it as a ZIP; do not enable it through Minecraft's resource-pack menu. CRMP reads its `ReactiveMusic.yaml`, `MANIFEST.json`, `TRACK_ALIASES.txt`, and 32 MP3s directly, without the old Reactive Music mod. It verifies the source and every recording, prepares a private local cache asynchronously, and uses the source's actual ordered rules. It never uploads the ZIP or changes it.
 
-The default rules are in [`src/main/resources/presets/cobblemon.json`](src/main/resources/presets/cobblemon.json). Copy and edit the JSON to replace examples with private sound events. See [preset format](docs/PRESETS.md), [admin and audio guide](docs/ADMIN.md), and [test scope](docs/TESTING.md).
+The supplied v4 source contains **92 rules**, with its internal version reported as **2.3.6**. Desert and savanna day rules select `route111_desert`; the beach day rule selects `time_gear`; plains day selects `pewter`. The importer preserves the complete file and its precedence, including beach rules before generic cave/underwater rules. It does not replace those mappings with the earlier example preset. See [source semantics](docs/PRESETS.md#local-unyielding-songpack).
 
-## Live administration
+When the ZIP is missing, CRMP clearly reports **standalone fallback** and plays eight original example ambiences. These are not Pokémon recordings. The JAR and hosted evidence never contain Anya's soundtrack bytes.
 
-Authorized operators (permission level 2 or above) can validate/import/apply human-editable JSON, edit rules, and roll back live. Commands report errors. Only a fully validated server revision becomes current. Online clients and new logins receive the current revision.
+## Choose and keep a player preset
+
+Open **Mods → Cobblemon Reactive Music Presets → Config**, or run `/crmpclient preset` in a world. Choose Automatic, Unyielding (local ZIP), Standalone fallback, Custom JSON, or Server preset. The choice persists in `config/crmp/preset-selection.json`, independently of whether an import succeeds.
+
+| Choice | World music |
+|---|---|
+| Automatic | Local Unyielding ZIP when present; a deliberately configured server revision can take over. An untouched beta.1 server default does not hide the local playlist. |
+| Unyielding (local ZIP) | The local songpack, retaining this choice if the ZIP is temporarily missing or invalid. |
+| Standalone fallback | The eight bundled original example tracks. |
+| Custom JSON | The player's `config/crmp/client.json`, retaining edits. |
+| Server preset | The current server revision, including an untouched default. |
+
+An untouched beta.1 `client.json` migrates to Automatic by comparing its entire canonical preset with a frozen beta.1 fingerprint. Any field edit is retained as Custom. Existing saved selections always win. Invalid selection/config files are reported and retained; import failure never rewrites the source or replaces the saved choice.
+
+Menu music stays independent of the server. The actual v4 file has no title-menu rule, so the original CRMP menu track remains separate. Its credits rule is preserved. Ambient playback yields to recognized other music, discs, and battle events; it does not replace Cobblemon's battle scheduler.
+
+## Live server administration
+
+Authorized operators (permission level 2 or above) can validate/import/apply editable JSON, edit rules, and roll back without restarting Minecraft. Online players and new logins receive valid revisions. Automatic and Server modes apply selected server updates; explicit local modes retain the player's choice and still receive the offered revision.
 
 ```
 /crmp status
@@ -33,22 +47,20 @@ Authorized operators (permission level 2 or above) can validate/import/apply hum
 /crmp volume 0.8
 ```
 
-Files belong in `config/crmp/presets/` on the server. File reads, parsing, validation and persistence use a bounded background worker. Commands cannot import arbitrary filesystem paths. Clients cannot submit download URLs.
+Server files belong in `config/crmp/presets/`. Invalid updates retain the last good state. Small rules sync separately from audio. New remote custom audio uses an administrator-approved HTTPS Ogg bundle, hash verification, bandwidth-limited staging, and Minecraft's resource-reload path. Clients cannot suggest arbitrary URLs. See [administration and cache limits](docs/ADMIN.md).
 
-## Audio changes
+The separately editable [standalone JSON](src/main/resources/presets/cobblemon.json) supports dimension, biome ID/partial ID/tag, day/night, weather, depth, underwater, silence, weights, volume, fades and stable transitions. Its numeric priorities apply to JSON presets; the local legacy playlist retains its original first-match order.
 
-Small rule-only revisions travel over the mod channel independently of audio. Optional private audio uses one admin-approved HTTPS ZIP bundle with a declared SHA-256 and byte size. A client downloads and validates it in the background, mounts a sanitized Minecraft resource pack, reloads resources, and only then activates the candidate. A failure retains the previous playable profile. Reusing an audio hash reuses its verified cache and does not download on every join.
+## Hosted verification and exact deliverable
 
-For new custom audio, use `assets/crmp_custom/sounds.json` and Ogg Vorbis files under `assets/crmp_custom/sounds/`. No executables or third-party mod code are bundled or fetched. Details and limits: [ADMIN.md](docs/ADMIN.md).
+The isolated `feature/cobblemon-presets` branch builds and tests only on the existing free GitHub-hosted workflow. No local build, user-instance install, live/TEST change, merge, release, or publication is part of this work.
 
-## Hosted verification and deliverable
+The workflow verifies dedicated-server/live-reload behavior and fresh client processes for local import, beta.1 migration, edited-config retention, switching, restart persistence, missing input, and corrupt input. Playlist clients load the **actual packaged JAR**, with an isolated test driver and no external decoder dependency masking its nested JLayer packaging. Hosted MP3 fixtures are newly synthesized tones using the exact rule text, never the private recordings.
 
-The isolated `feature/cobblemon-presets` branch builds on standard free GitHub-hosted Ubuntu runners in this public repository. Compilation, tests, original example audio generation, and disposable Minecraft runtime probes run there. No local build or installation is part of this work.
+One `crmp-evidence-<run-id>-<attempt>` artifact contains the JAR, SHA-256/size audit, results/logs, original in-game PNGs, and scenario/provenance index. Screenshots show game/UI context; audio and correctness assertions require the paired results. See [verification scope and preserved baseline](docs/TESTING.md).
 
-Each workflow artifact contains the exact JAR, SHA-256/byte audit, unit results, runtime probe output and logs. A green build is not a promise about a mod-platform review or every combination of third-party mods.
+## Audio and source provenance
 
-Future verification also collects original in-game PNGs and a scenario/provenance index in one `crmp-evidence-<run-id>-<attempt>` artifact. The completed baseline run has no screenshots; its results remain linked separately from the unexecuted screenshot-harness update. See [screenshot scope and baseline evidence](docs/TESTING.md#original-screenshots-and-one-evidence-artifact).
+The eight examples are generated from [the repository's original synthesis script](scripts/generate_audio.py), with no commercial recordings or melodies, and dedicated under [CC0-1.0](src/main/resources/LICENSE-EXAMPLE-AUDIO.txt). Their provenance ships in the JAR. An unmodified **JLayer 1.0.1** decoder is included as a separate nested library under its LGPL terms, together with notices, license texts and the matching source archive. Minecraft and NeoForge remain dependencies. Private soundtrack files are supplied locally by the player and are never distributed by this project.
 
-## Source provenance
-
-The mod is written fresh. NeoForge and Minecraft are dependencies, not redistributed implementation code. The example audio is generated entirely from [`scripts/generate_audio.py`](scripts/generate_audio.py), with no recordings, soundtrack excerpts, or commercial melodies. The JAR contains `EXAMPLE_AUDIO_PROVENANCE.json`. Private tracks remain the administrator's separately supplied content.
+Reactive Music is declared incompatible on the client to prevent two ambient schedulers overlapping. Minimal hosted checks do not establish compatibility with every full-pack interaction, a real listening test, or any mod-platform review outcome.

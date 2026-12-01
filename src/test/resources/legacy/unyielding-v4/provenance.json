@@ -1,0 +1,13 @@
+{
+  "source_archive": "Cobblemon Unyielding-1.0.14.zip",
+  "source_path": "overrides/resourcepacks/Cobblemon-Unyielding-ReactiveMusic-UwU-v4.zip",
+  "songpack_sha256": "1796ac6540e7bd9b57ba22f0333b9c9a065ce7282f370cf3161bbf233595ffb5",
+  "songpack_bytes": 124092486,
+  "mp3_count": 32,
+  "yaml_sha256": "60fc974b5402c7d861fe826709fb55d300037d554a0cbd17d7bf46c473a6d019",
+  "yaml_bytes": 29595,
+  "entry_count": 92,
+  "declared_version": "2.3.6",
+  "audio_included": false,
+  "scope": "Exact user-authored mappings only. No source recordings, source manifest hashes, or original alias documentation are included."
+}

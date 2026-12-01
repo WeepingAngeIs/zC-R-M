@@ -9,8 +9,22 @@ base { archivesName = 'cobblemon-reactive-music-presets' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 repositories { mavenCentral() }
 
+// Only this separate mod drives the packaged-client checks. It never becomes
+// part of the production JAR and does not inherit main's runtime dependencies.
+sourceSets { packagedProbe }
+
+configurations {
+    // Matching unmodified library sources accompany the separately replaceable LGPL decoder.
+    jlayerSources { canBeConsumed = false; canBeResolved = true; transitive = false }
+}
+
 neoForge {
     version = project.neo_version
+    addModdingDependenciesTo sourceSets.packagedProbe
+    mods {
+        crmp { sourceSet sourceSets.main }
+        crmp_probe { sourceSet sourceSets.packagedProbe }
+    }
     runs {
         client {
             client()
@@ -39,19 +53,78 @@ neoForge {
             programArguments.addAll '--username', 'CRMPSmokeLate', '--width', '854', '--height', '480'
             systemProperty 'crmp.ciSmoke', 'late'
         }
-        configureEach { logLevel = org.slf4j.event.Level.INFO }
-    }
-    mods {
-        crmp { sourceSet sourceSets.main }
+        ciPlaylistServer {
+            server()
+            programArgument '--nogui'
+            gameDirectory = file('run/ci-playlist-server')
+            systemProperty 'crmp.ciSmoke', 'server'
+            systemProperty 'crmp.ciOutput', '../../build/ci/playlist'
+        }
+        ciPlaylist {
+            client()
+            sourceSet = sourceSets.packagedProbe
+            gameDirectory = file('run/' + (project.findProperty('crmpPlaylistDir') ?: 'ci-playlist'))
+            programArguments.addAll '--username', 'CRMPPlaylist', '--width', '854', '--height', '480'
+            systemProperty 'crmp.playlistSmoke', project.findProperty('crmpPlaylistMode') ?: 'cold'
+        }
+        configureEach {
+            logLevel = org.slf4j.event.Level.INFO
+            loadedMods = [neoForge.mods.getByName(name == 'ciPlaylist' ? 'crmp_probe' : 'crmp')]
+        }
     }
 }
 
 dependencies {
+    jarJar(implementation('javazoom:jlayer')) {
+        version { strictly '[1.0.1]'; prefer '1.0.1' }
+    }
+    // Ordinary source-based development clients need an explicit library entry.
+    // The isolated packaged probe must obtain JLayer solely from the delivered
+    // JAR's jarJar payload, so it deliberately receives none of these entries.
+    clientAdditionalRuntimeClasspath 'javazoom:jlayer:1.0.1'
+    ciClientAdditionalRuntimeClasspath 'javazoom:jlayer:1.0.1'
+    ciLateClientAdditionalRuntimeClasspath 'javazoom:jlayer:1.0.1'
+    jlayerSources 'javazoom:jlayer:1.0.1:sources'
+    packagedProbeCompileOnly sourceSets.main.output
     // Minecraft supplies Gson at runtime; plain JVM tests need it explicitly.
     testImplementation 'com.google.code.gson:gson:2.10.1'
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+def verifyPackagedProbeIsolation = tasks.register('verifyPackagedProbeIsolation') {
+    doLast {
+        // Inspect the actual per-run legacy configuration: it includes both
+        // global and per-run entries with the correct client variant attributes.
+        def runtimeFiles = sourceSets.packagedProbe.runtimeClasspath.files +
+                configurations.ciPlaylistLegacyClasspath.files
+        def mainOutput = sourceSets.main.output.files.collect { it.canonicalFile }
+        def forbidden = runtimeFiles.findAll {
+            mainOutput.contains(it.canonicalFile) || it.name.toLowerCase(Locale.ROOT).contains('jlayer')
+        }
+        if (!forbidden.empty) {
+            throw new GradleException('Packaged probe runtime contains source CRMP or external JLayer: ' + forbidden)
+        }
+        def report = layout.buildDirectory.file('ci/playlist/packaged-probe-isolation.json').get().asFile
+        report.parentFile.mkdirs()
+        report.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([
+            success: true,
+            sourceCommit: System.getenv('GITHUB_SHA'),
+            runId: System.getenv('GITHUB_RUN_ID'),
+            mainOutputOnRuntimeClasspath: false,
+            externalJLayerOnRuntimeClasspath: false,
+            runtimeFiles: runtimeFiles.collect { it.name }.sort(),
+            scope: 'Production CRMP is loaded from the exact JAR in the disposable client mods directory.'
+        ])) + '\n'
+    }
+}
+neoForge.runs.ciPlaylist.taskBefore verifyPackagedProbeIsolation
+
+tasks.register('inspectPcmOwnership', Exec) {
+    dependsOn 'classes'
+    commandLine 'python3', 'scripts/inspect_pcm_ownership.py'
+    doFirst { environment 'CRMP_PCM_CLASSPATH', sourceSets.main.compileClasspath.asPath }
 }
 
 tasks.register('generateExampleAudio', Exec) {
@@ -63,8 +136,12 @@ sourceSets.main.resources.srcDir layout.buildDirectory.dir('generated/audio')
 tasks.named('processResources') {
     dependsOn 'generateExampleAudio'
     filesMatching('META-INF/neoforge.mods.toml') { expand(mod_version: project.mod_version) }
+    from(configurations.jlayerSources) { into 'META-INF/licenses/jlayer/source' }
 }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+// Fail compile errors in the separate driver during the single build gate,
+// before spending time on either set of hosted Minecraft launches.
+tasks.named('build') { dependsOn 'packagedProbeClasses' }
 tasks.named('test') {
     useJUnitPlatform()
     maxHeapSize = '1G'
@@ -79,3 +156,4 @@ tasks.named('jar') {
         'Implementation-Version': project.version,
         'Build-Commit': System.getenv('GITHUB_SHA') ?: 'unbuilt-local-source')
 }
+

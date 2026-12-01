@@ -6,6 +6,9 @@ import dev.anya.crmp.core.MusicContext;
 import dev.anya.crmp.core.Preset;
 import dev.anya.crmp.core.PresetCodec;
 import dev.anya.crmp.core.RuleEngine;
+import dev.anya.crmp.core.LegacySongpack;
+import dev.anya.crmp.core.PlayerPresetSelection;
+import dev.anya.crmp.core.PlayerPresetSelection.Mode;
 import dev.anya.crmp.network.ClientBridge;
 import dev.anya.crmp.network.ClientStatusPayload;
 import net.minecraft.client.Minecraft;
@@ -49,17 +52,31 @@ public final class ClientRuntime {
     private static final Path CONFIG = FMLPaths.CONFIGDIR.get().resolve("crmp");
     private static final Path LOCAL_FILE = CONFIG.resolve("client.json");
     private static final Path OPTIONS_FILE = CONFIG.resolve("client-options.json");
+    private static final Path SELECTION_FILE = CONFIG.resolve("preset-selection.json");
+    private static final Path SONGPACK = FMLPaths.GAMEDIR.get().resolve("resourcepacks/Cobblemon-Unyielding-ReactiveMusic-UwU-v4.zip");
+    private static final Path LOCAL_CACHE = FMLPaths.GAMEDIR.get().resolve("crmp-cache/local-songpacks-v1");
     private static final AudioCache CACHE = new AudioCache(FMLPaths.GAMEDIR.get().resolve("crmp-cache/audio-v1"));
     private static final ThreadPoolExecutor IO = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
-            new ArrayBlockingQueue<>(2), task -> { Thread t = new Thread(task, "CRMP-audio-io"); t.setDaemon(true); return t; },
-            new ThreadPoolExecutor.DiscardOldestPolicy());
+            new ArrayBlockingQueue<>(8), task -> { Thread t = new Thread(task, "CRMP-audio-io"); t.setDaemon(true); return t; },
+            new ThreadPoolExecutor.AbortPolicy());
     private static final AtomicLong GENERATION = new AtomicLong();
+    private static final AtomicLong LOCAL_GENERATION = new AtomicLong();
     private static final AtomicLong DECODE_PASSES = new AtomicLong();
     private static final TransitionGate GATE = new TransitionGate();
     private static final Random RANDOM = new Random();
     private static final IdentityHashMap<SoundInstance, Long> EXTERNAL = new IdentityHashMap<>();
-    private static Preset local = PresetCodec.defaults();
+    private static final Preset STANDALONE = PresetCodec.defaults();
+    private static Preset local = STANDALONE;
     private static Preset remote;
+    private static Preset offeredRemote;
+    private static String offeredDigest = "";
+    private static Mode selectedPreset = Mode.AUTO;
+    private static String resolvedLocal = "standalone", localPackStatus = "Checking local playlist", localProblem = "";
+    private static boolean startupReady, importPending, announcedResolution;
+    private static LegacySongpack.Loaded localSongpack;
+    private static String latestLocalHash = "", previousLocalHash = "";
+    private static LocalChoice localChoice;
+    private record LocalChoice(Preset preset, LegacySongpack.Loaded songpack, String resolved, String status) { }
     private static Preset playbackPreset;
     private static Preset.Rule rule;
     private static MusicVoice voice;
@@ -92,22 +109,52 @@ public final class ClientRuntime {
     public static void receive(String json, String digest) {
         Minecraft minecraft = Minecraft.getInstance();
         if (!minecraft.isSameThread()) { minecraft.execute(() -> receive(json, digest)); return; }
-        long generation = GENERATION.incrementAndGet();
         ClientPacketListener connection = minecraft.getConnection();
-        staging = true;
-        sendStatus(digest, "staging", "Validating rules and audio");
-        IO.execute(() -> {
+        enqueue(() -> {
             try {
                 Preset candidate = PresetCodec.parse(json);
                 if (!PresetCodec.digest(candidate).equals(digest)) throw new IOException("Preset digest mismatch");
-                stage(candidate, digest, generation, true, connection);
-            } catch (Exception error) { fail(generation, digest, error); }
+                minecraft.execute(() -> {
+                    if (minecraft.getConnection() != connection) return;
+                    offeredRemote = candidate;
+                    offeredDigest = digest;
+                    if (useServer(candidate)) activateServer(candidate, digest, connection);
+                    else {
+                        sendStatus(digest, "ready", "Rules received; player's local preset is selected");
+                        if (remote != null) { remote = null; activateLocal(); }
+                    }
+                });
+            } catch (Exception error) {
+                minecraft.execute(() -> {
+                    lastError = concise(error);
+                    sendStatus(digest, "failed", lastError);
+                });
+            }
         });
     }
 
-    private static void loadLocal() {
+    private static boolean useServer(Preset candidate) {
+        return candidate != null && (selectedPreset == Mode.SERVER
+            || selectedPreset == Mode.AUTO && !PlayerPresetSelection.untouchedServerDefault(candidate));
+    }
+
+    private static void activateServer(Preset candidate, String digest, ClientPacketListener connection) {
         long generation = GENERATION.incrementAndGet();
-        IO.execute(() -> {
+        staging = true;
+        sendStatus(digest, "staging", "Preparing selected server preset");
+        enqueue(() -> {
+            try { stage(candidate, digest, generation, true, connection); }
+            catch (Exception error) { fail(generation, digest, error); }
+        });
+    }
+
+    private static void loadLocal() { loadLocal(null); }
+
+    private static void loadLocal(Mode requested) {
+        long request = LOCAL_GENERATION.incrementAndGet();
+        importPending = true;
+        enqueue(() -> {
+            PlayerPresetSelection.Selection selection = null;
             try {
                 Files.createDirectories(CONFIG);
                 if (Files.exists(OPTIONS_FILE)) {
@@ -117,12 +164,119 @@ public final class ClientRuntime {
                     boolean newDownloads = !options.has("downloads") || options.get("downloads").getAsBoolean();
                     Minecraft.getInstance().execute(() -> { enabled = newEnabled; downloadsEnabled = newDownloads; });
                 }
-                if (!Files.exists(LOCAL_FILE)) Files.writeString(LOCAL_FILE, PresetCodec.toJson(local));
-                if (Files.size(LOCAL_FILE) > PresetCodec.MAX_JSON_CHARS * 3L) throw new IOException("client.json is oversized");
-                Preset candidate = PresetCodec.parse(Files.readString(LOCAL_FILE));
-                stage(candidate, PresetCodec.digest(candidate), generation, false, null);
-            } catch (Exception error) { fail(generation, "", error); }
+                var resolvedSelection = requested == null ? PlayerPresetSelection.load(SELECTION_FILE, LOCAL_FILE)
+                    : new PlayerPresetSelection.Selection(requested, true, false);
+                AudioCache.check(() -> LOCAL_GENERATION.get() != request);
+                if (requested != null || !Files.exists(SELECTION_FILE)) PlayerPresetSelection.save(SELECTION_FILE, resolvedSelection);
+                selection = resolvedSelection; // Change in-memory intent only after persistence succeeds.
+                Mode mode = selection.mode();
+                LocalChoice prepared;
+                if (mode == Mode.AUTO || mode == Mode.UNYIELDING) {
+                    if (Files.exists(SONGPACK)) {
+                        LegacySongpack.Loaded imported = LegacySongpack.load(SONGPACK, LOCAL_CACHE, () -> LOCAL_GENERATION.get() != request);
+                        Path stamp = LOCAL_CACHE.resolve(imported.sha256() + "." + Mp3AudioStream.VALIDATION_CACHE_VERSION + ".validated");
+                        if (!imported.cacheHit() || !Files.isRegularFile(stamp, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                                || Files.size(stamp) != 64
+                                || !Files.readString(stamp).equals(imported.sha256())) {
+                            for (Path track : imported.tracks().values())
+                                Mp3AudioStream.validate(track, () -> LOCAL_GENERATION.get() != request);
+                            AudioCache.check(() -> LOCAL_GENERATION.get() != request);
+                            if (Files.isSymbolicLink(stamp)) throw new IOException("Decoder cache marker must not be a symbolic link");
+                            Files.writeString(stamp, imported.sha256());
+                        }
+                        prepared = new LocalChoice(imported.preset(), imported, "unyielding",
+                            "Local Unyielding playlist: " + imported.tracks().size() + " tracks; original source order");
+                    } else prepared = new LocalChoice(STANDALONE, null, "standalone",
+                        "Local songpack missing; standalone fallback (original example audio)");
+                } else if (mode == Mode.CUSTOM) {
+                    if (!Files.exists(LOCAL_FILE)) Files.writeString(LOCAL_FILE, PresetCodec.toJson(STANDALONE));
+                    if (Files.size(LOCAL_FILE) > PresetCodec.MAX_JSON_CHARS * 3L) throw new IOException("client.json is oversized");
+                    prepared = new LocalChoice(PresetCodec.parse(Files.readString(LOCAL_FILE)), null, "custom", "Player's custom JSON preset");
+                } else prepared = new LocalChoice(STANDALONE, null, "standalone", mode == Mode.SERVER
+                    ? "Server mode selected; local menu stays independent"
+                    : "Standalone fallback: original example audio, no Pokémon recordings");
+                var saved = selection;
+                Minecraft.getInstance().execute(() -> completeLocal(request, saved, prepared, ""));
+            } catch (CancellationException ignored) {
+                // A newer player choice supersedes this preparation, never its files.
+            } catch (Exception error) {
+                var saved = selection;
+                Minecraft.getInstance().execute(() -> {
+                    if (LOCAL_GENERATION.get() != request) return;
+                    String problem = concise(error);
+                    LocalChoice previous = startupReady
+                        ? new LocalChoice(local, localSongpack, resolvedLocal, "Import failed; keeping previous playable preset: " + problem)
+                        : new LocalChoice(STANDALONE, null, "standalone", "Import failed; standalone fallback: " + problem);
+                    completeLocal(request, saved, previous, problem);
+                });
+            }
         });
+    }
+
+    private static void completeLocal(long request, PlayerPresetSelection.Selection selection, LocalChoice prepared, String problem) {
+        if (LOCAL_GENERATION.get() != request) return;
+        if (selection != null) selectedPreset = selection.mode();
+        importPending = false;
+        localChoice = prepared;
+        announcedResolution = false;
+        localPackStatus = prepared.status();
+        localProblem = problem;
+        if (useServer(offeredRemote) && Minecraft.getInstance().level != null) {
+            // Private MP3s and bundled defaults have no shared resource-pack dependency.
+            if (prepared.songpack() != null || prepared.preset() == STANDALONE) {
+                local = prepared.preset(); localSongpack = prepared.songpack(); resolvedLocal = prepared.resolved();
+                pruneLocalCache(prepared.songpack());
+            }
+            startupReady = true;
+            if (remote != offeredRemote) activateServer(offeredRemote, offeredDigest, Minecraft.getInstance().getConnection());
+        } else {
+            remote = null;
+            activateLocal();
+        }
+    }
+
+    private static void activateLocal() {
+        if (localChoice == null) return;
+        long generation = GENERATION.incrementAndGet();
+        Preset candidate = localChoice.preset();
+        staging = true;
+        enqueue(() -> {
+            try { stage(candidate, PresetCodec.digest(candidate), generation, false, null); }
+            catch (Exception error) { fail(generation, "", error); }
+        });
+    }
+
+    public static void selectPreset(String mode) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!minecraft.isSameThread()) { minecraft.execute(() -> selectPreset(mode)); return; }
+        if (importPending) { message("Playlist preparation is still running"); return; }
+        try { loadLocal(Mode.parse(mode)); }
+        catch (IllegalArgumentException invalid) { message(invalid.getMessage()); }
+    }
+
+    public static void openPresetScreen() {
+        Minecraft minecraft = Minecraft.getInstance();
+        minecraft.setScreen(new PresetScreen(minecraft.screen));
+    }
+    public static boolean startupReady() { return startupReady; }
+
+    private static String concise(Throwable error) {
+        String text = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+        text = text.replaceAll("[\\p{Cntrl}§]", " ");
+        return text.length() > 220 ? text.substring(0, 220) : text;
+    }
+
+    private static void enqueue(Runnable action) {
+        try { IO.execute(action); }
+        catch (java.util.concurrent.RejectedExecutionException busy) {
+            Minecraft.getInstance().execute(() -> {
+                importPending = false;
+                staging = false;
+                lastError = "Music preparation queue is busy; retry the change";
+                firstFailureFallback(lastError);
+                message(lastError);
+            });
+        }
     }
 
     private static void stage(Preset candidate, String digest, long generation, boolean fromServer, ClientPacketListener connection) throws IOException {
@@ -172,10 +326,15 @@ public final class ClientRuntime {
             pending = new Pending(candidate, digest, generation, fromServer, connection, prepared);
             return;
         }
-        if (!fromServer && remote != null) {
+        if (!fromServer && Minecraft.getInstance().level != null && useServer(offeredRemote)) {
             // Do not replace last-good local state before its own resources can be verified.
             // The edited file is read again after disconnect.
             staging = false;
+            return;
+        }
+        if (!fromServer && localChoice != null && candidate == localChoice.preset() && localChoice.songpack() != null) {
+            // Local MP3 voices supply their own verified stream; no remote Ogg pack is replaced.
+            commit(candidate, digest, false);
             return;
         }
         String nextHash = candidate.audio() == null ? "" : candidate.audio().sha256();
@@ -220,9 +379,18 @@ public final class ClientRuntime {
     }
 
     private static void commit(Preset candidate, String digest, boolean fromServer) {
-        if (fromServer) remote = candidate; else local = candidate;
+        if (fromServer) remote = candidate;
+        else {
+            local = candidate;
+            if (localChoice != null && candidate == localChoice.preset()) {
+                localSongpack = localChoice.songpack();
+                resolvedLocal = localChoice.resolved();
+                pruneLocalCache(localSongpack);
+            }
+        }
         activeDigest = digest;
-        if (!recoveringLocal) lastError = "";
+        if (!recoveringLocal) lastError = fromServer ? "" : localProblem;
+        startupReady = true;
         staging = false;
         restoringLocal = recoveringLocal = false;
         menuFallback = null;
@@ -235,6 +403,27 @@ public final class ClientRuntime {
         LOG.info("CRMP revision {} ready; remote={}, audio={}", candidate.revision(), fromServer, audioHash);
     }
 
+    private static void pruneLocalCache(LegacySongpack.Loaded imported) {
+        if (imported == null) return;
+        if (!imported.sha256().equals(latestLocalHash)) {
+            previousLocalHash = latestLocalHash;
+            latestLocalHash = imported.sha256();
+        }
+        var protectedHashes = new java.util.HashSet<String>();
+        protectedHashes.add(latestLocalHash);
+        if (!previousLocalHash.isEmpty()) protectedHashes.add(previousLocalHash);
+        try {
+            IO.execute(() -> {
+                try { LegacySongpack.prune(LOCAL_CACHE, protectedHashes); }
+                catch (IOException error) { LOG.warn("Could not prune inactive local songpack cache", error); }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException busy) {
+            // The current playable revision is more important than optional cleanup;
+            // the next successful import retries the bounded-cache maintenance.
+            LOG.debug("Local songpack cache cleanup deferred while preparation is busy");
+        }
+    }
+
     private static void fail(long generation, String digest, Throwable error) {
         if (error instanceof CancellationException) return;
         Minecraft.getInstance().execute(() -> {
@@ -245,11 +434,12 @@ public final class ClientRuntime {
             LOG.warn("CRMP update rejected; retaining previous playable revision: {}", lastError);
             message("Update rejected: " + lastError);
             sendStatus(digest, "failed", lastError);
+            firstFailureFallback(lastError);
             if (restoringLocal) {
                 if (!recoveringLocal) {
                     recoveringLocal = true;
                     Preset lastGood = local;
-                    IO.execute(() -> {
+                    enqueue(() -> {
                         try { stage(lastGood, PresetCodec.digest(lastGood), generation, false, null); }
                         catch (Exception restoreError) { fail(generation, "", restoreError); }
                     });
@@ -265,6 +455,21 @@ public final class ClientRuntime {
         });
     }
 
+    private static void firstFailureFallback(String problem) {
+        if (startupReady) return;
+        // Preserve the saved choice and source when a first activation fails
+        // after parsing, rather than leaving world playback permanently gated.
+        local = STANDALONE;
+        localSongpack = null;
+        resolvedLocal = "standalone";
+        localPackStatus = "Selected preset could not activate; standalone fallback: " + problem;
+        localChoice = new LocalChoice(STANDALONE, null, "standalone", localPackStatus);
+        startupReady = true;
+        playbackPreset = null;
+        GATE.reset();
+        nextPoll = 0;
+    }
+
     static void tick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         tick++;
@@ -275,10 +480,18 @@ public final class ClientRuntime {
             applyStaged(next.preset(), next.digest(), next.generation(), next.remote(), next.connection(), next.path());
             if (resourcesChanging) return;
         }
-        if (restoringLocal) return;
+        if (restoringLocal || minecraft.level != null && !startupReady) { stopVoice(); return; }
         Preset preset = activePreset();
         if (!enabled || !preset.settings().enabled()) { stopVoice(); playbackPreset = null; return; }
+        if (minecraft.player != null && startupReady && !announcedResolution) {
+            announcedResolution = true;
+            if (remote != null && useServer(remote)) message("Music: configured server preset");
+            else message("Music: " + localPackStatus);
+        }
         if (preset != playbackPreset) {
+            stopVoice();
+            rule = null;
+            choice = null;
             playbackPreset = preset;
             minecraft.getMusicManager().stopPlaying();
             GATE.reset();
@@ -291,7 +504,9 @@ public final class ClientRuntime {
         }
         if (tick >= nextPoll) {
             long start = System.nanoTime();
-            Preset.Rule next = RuleEngine.select(preset, capture(preset));
+            Preset.Rule next = preset == local && localSongpack != null
+                ? localSongpack.playlist().select(capture(preset), minecraft.screen instanceof net.minecraft.client.gui.screens.WinScreen)
+                : RuleEngine.select(preset, capture(preset));
             int minimum = rule == null ? 0 : (rule.minPlayTicks() >= 0 ? rule.minPlayTicks() : preset.settings().minPlayTicks());
             if (GATE.update(next == null ? null : next.id(), tick, preset.settings().settleTicks(), minimum, next != null && next.force()))
                 transition(next, preset);
@@ -300,6 +515,13 @@ public final class ClientRuntime {
             maxEvaluationNs = Math.max(maxEvaluationNs, lastEvaluationNs);
             evaluationSamples++;
             totalEvaluationNs += lastEvaluationNs;
+        }
+        if (voice != null && !voice.streamError().isEmpty()) {
+            lastError = voice.streamError();
+            localPackStatus = "Private track could not play: " + lastError;
+            stopVoice();
+            rule = null;
+            nextPoll = tick + 100;
         }
         if (voice != null && tick - voiceStarted > 8 && !minecraft.getSoundManager().isActive(voice)) {
             stopVoice();
@@ -334,7 +556,9 @@ public final class ClientRuntime {
             Preset.Track track = preset.tracks().get(choice.track());
             targetGain = track.volume() * choice.volume() * preset.settings().masterVolume();
             if (targetGain <= 0) return;
-            voice = new MusicVoice(ResourceLocation.parse(track.sound()));
+            Path privateTrack = preset == local && localSongpack != null ? localSongpack.tracks().get(choice.track()) : null;
+            voice = privateTrack == null ? new MusicVoice(ResourceLocation.parse(track.sound()))
+                : new MusicVoice(ResourceLocation.parse(track.sound()), privateTrack);
             gain = fadeTicks == 0 ? targetGain : 0.0001f;
             voice.gain(gain);
             fadeOut = false;
@@ -408,6 +632,9 @@ public final class ClientRuntime {
     static void onDisconnect(ClientPlayerNetworkEvent.LoggingOut event) {
         GENERATION.incrementAndGet();
         remote = null;
+        offeredRemote = null;
+        offeredDigest = "";
+        announcedResolution = false;
         activeDigest = PresetCodec.digest(local);
         EXTERNAL.clear();
         stopVoice();
@@ -415,7 +642,7 @@ public final class ClientRuntime {
         playbackPreset = null;
         nextPoll = 0;
         staging = false;
-        restoringLocal = true;
+        restoringLocal = localSongpack == null && local.audio() != null;
         recoveringLocal = false;
         menuFallback = null;
         // Re-read the local profile: a server join may have superseded a slow startup audio stage.
@@ -425,7 +652,12 @@ public final class ClientRuntime {
     static void registerCommands(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("crmpclient")
                 .then(Commands.literal("status").executes(ctx -> { message(new Gson().toJson(diagnostics())); return 1; }))
-                .then(Commands.literal("reload").executes(ctx -> { loadLocal(); message("Loading config/crmp/client.json"); return 1; }))
+                .then(Commands.literal("reload").executes(ctx -> { loadLocal(); message("Reloading the selected local playlist"); return 1; }))
+                .then(Commands.literal("preset").executes(ctx -> { openPresetScreen(); return 1; })
+                    .then(Commands.argument("mode", com.mojang.brigadier.arguments.StringArgumentType.word())
+                        .suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
+                            java.util.List.of("auto", "unyielding", "standalone", "custom", "server"), builder))
+                        .executes(ctx -> { selectPreset(com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "mode")); return 1; })))
                 .then(Commands.literal("enabled").then(Commands.argument("value", BoolArgumentType.bool()).executes(ctx -> {
                     enabled = BoolArgumentType.getBool(ctx, "value"); saveOptions(); message("Music " + (enabled ? "enabled" : "disabled")); return 1;
                 })))
@@ -436,7 +668,7 @@ public final class ClientRuntime {
 
     private static void saveOptions() {
         String json = new Gson().toJson(Map.of("enabled", enabled, "downloads", downloadsEnabled));
-        IO.execute(() -> { try { Files.createDirectories(CONFIG); Files.writeString(OPTIONS_FILE, json); } catch (IOException e) { LOG.warn("Could not save client options", e); } });
+        enqueue(() -> { try { Files.createDirectories(CONFIG); Files.writeString(OPTIONS_FILE, json); } catch (IOException e) { LOG.warn("Could not save client options", e); } });
     }
     private static void message(String text) {
         var minecraft = Minecraft.getInstance();
@@ -450,7 +682,10 @@ public final class ClientRuntime {
     }
 
     public static Preset activePreset() {
-        if (Minecraft.getInstance().level != null && remote != null) return remote;
+        var minecraft = Minecraft.getInstance();
+        if (minecraft.level != null && remote != null && useServer(remote)) return remote;
+        if (localSongpack != null && minecraft.level == null && !(minecraft.screen instanceof net.minecraft.client.gui.screens.WinScreen))
+            return STANDALONE; // World songpacks never turn their first location rule into menu music.
         return menuFallback == null ? local : menuFallback;
     }
     public static Preset localProfile() { return local; }
@@ -462,7 +697,15 @@ public final class ClientRuntime {
         result.put("revision", activePreset().revision()); result.put("activeDigest", activeDigest);
         result.put("audioHash", audioHash); result.put("resourceReloads", AudioResourcePacks.reloads());
         result.put("decodePasses", DECODE_PASSES.get()); result.put("resourcesChanging", resourcesChanging);
-        result.put("remote", remote != null); result.put("staging", staging); result.put("lastError", lastError);
+        result.put("remote", offeredRemote != null); result.put("staging", staging); result.put("lastError", lastError);
+        result.put("selectedPreset", selectedPreset.key());
+        result.put("resolvedPreset", Minecraft.getInstance().level != null && remote != null && useServer(remote) ? "server" : resolvedLocal);
+        result.put("localPackStatus", localPackStatus);
+        result.put("localPackSha256", localSongpack == null ? "" : localSongpack.sha256());
+        result.put("localTrack", voice != null && voice.getLocation().getNamespace().equals("crmp_local") ? voice.getLocation().getPath() : "");
+        result.put("startupReady", startupReady); result.put("importPending", importPending);
+        result.put("selectionPending", importPending || resourcesChanging);
+        result.putAll(Mp3AudioStream.diagnostics());
         result.put("restoringLocal", restoringLocal); result.put("menuFallback", menuFallback != null);
         result.put("rule", currentRuleId()); result.put("sound", currentSoundId()); result.put("voicePlaying", isVoicePlaying());
         result.put("starts", starts); result.put("suppressedVanilla", suppressedVanilla);
@@ -473,3 +716,4 @@ public final class ClientRuntime {
         return result;
     }
 }
+

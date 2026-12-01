@@ -1,0 +1,646 @@
+name: "Cobblemon Unyielding"
+version: "2.3.6"
+author: "Anya"
+description: "Loudness-balanced Reactive Music build with dedicated beach music and every track capped below five minutes."
+credits: "Uses the exact user-provided soundtrack files. Original music rights remain with their respective rights holders."
+
+musicSwitchSpeed: SHORT
+musicDelayLength: SHORT
+
+entries:
+
+  # ============================================================
+  # BEACH / SHORE — highest location priority
+  # Time Gear is dedicated to beaches/shores so dry-biome rules cannot steal them.
+  # ============================================================
+  # Beaches and shores: Plains night track; Time Gear remains the daytime theme.
+  - events: ["NIGHT", "BIOME=minecraft:beach || BIOME=minecraft:snowy_beach || BIOME=minecraft:stony_shore || BIOME=biomesoplenty:dune_beach || BIOME=biomesoplenty:gravel_beach || BIOME=biomeswevegone:rainbow_beach || BIOME=biomeswevegone:dacite_shore || BIOME=eternal_starlight:grim_shore || BIOME=eternal_starlight:warm_shore || BIOMETAG=BEACH"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "plains_night"
+
+  - events: [ "BIOME=minecraft:beach || BIOME=minecraft:snowy_beach || BIOME=minecraft:stony_shore || BIOME=biomesoplenty:dune_beach || BIOME=biomesoplenty:gravel_beach || BIOME=biomeswevegone:rainbow_beach || BIOME=biomeswevegone:dacite_shore || BIOME=eternal_starlight:grim_shore || BIOME=eternal_starlight:warm_shore || BIOMETAG=BEACH" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "time_gear"
+
+
+  # ============================================================
+  # CUSTOM DIMENSIONS — exact mappings from the user-provided jars
+  # These entries are deliberately above generic cave/forest/snow
+  # rules so the dimension-specific choices win.
+  # ============================================================
+
+  # --- Twilight Forest 4.8.3345 ---
+  # Bright/magical forest pockets
+  - events: [ "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:enchanted_forest || BIOME=twilightforest:firefly_forest" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "pinwheel"
+
+  # Core Twilight woodland
+  - events: [ "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:forest || BIOME=twilightforest:dense_forest" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "eterna"
+
+  # Dark woodland
+  - events: [ "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:dark_forest || BIOME=twilightforest:dark_forest_center" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "ilex"
+
+  # Spooky / thorny progression areas
+  - events: [ "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:spooky_forest || BIOME=twilightforest:thornlands" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "lavender"
+
+  # Mushroom woods
+  - events: [ "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:mushroom_forest || BIOME=twilightforest:dense_mushroom_forest" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "lostlorn"
+
+  # Swamps
+  - events: [ "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:swamp || BIOME=twilightforest:fire_swamp" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "petalburg"
+
+  # Snowy forest + glacier. Twilight has unusual/fixed lighting, so use
+  # both exact snow uploads as a pool instead of relying on DAY/NIGHT.
+  # New night-only music; existing daytime selection follows.
+  - events: ["NIGHT", "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:snowy_forest || BIOME=twilightforest:glacier"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "snow_night_new"
+
+  - events: [ "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:snowy_forest || BIOME=twilightforest:glacier" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "snow_day"
+      - "snow_night"
+
+  # Highlands
+  - events: [ "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:highlands || BIOME=twilightforest:final_plateau" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "hidden_highland"
+
+  # Oak savannah
+  - events: [ "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:oak_savannah" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "route111_desert"
+
+  # Water routes
+  # New night-only music; existing daytime selection follows.
+  - events: ["NIGHT", "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:lake || BIOME=twilightforest:stream"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "river_night"
+
+  - events: [ "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:lake || BIOME=twilightforest:stream" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "distant_shores"
+
+  # Open clearing
+  - events: [ "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:clearing" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "azalea"
+
+  # Twilight underground
+  # New night-only music; existing daytime selection follows.
+  - events: ["NIGHT", "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:underground || BIOME=twilightforest:highlands_underground"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "cave_night"
+
+  - events: [ "DIM=twilightforest:twilight_forest", "BIOME=twilightforest:underground || BIOME=twilightforest:highlands_underground" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "mtmoon_frlg"
+      - "mtmoon_soulsilver"
+      - "meteor_falls"
+      - "ruins_alph"
+
+  # Twilight fallback (also catches addon biomes that don't have a specific rule yet)
+  - events: [ "DIM=twilightforest:twilight_forest" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "eterna"
+      - "ilex"
+      - "pinwheel"
+
+  # --- The Aether 1.5.10 ---
+  - events: [ "DIM=aether:the_aether", "BIOME=aether:skyroot_forest || BIOME=aether:skyroot_woodland" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "eterna"
+
+  - events: [ "DIM=aether:the_aether", "BIOME=aether:skyroot_grove" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "pinwheel"
+
+  - events: [ "DIM=aether:the_aether", "BIOME=aether:skyroot_meadow" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "hidden_highland"
+
+  - events: [ "DIM=aether:the_aether" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "hidden_highland"
+      - "eterna"
+      - "pinwheel"
+
+  # --- Eternal Starlight 0.9.0 ---
+  - events: [ "DIM=eternal_starlight:starlight", "BIOME=eternal_starlight:crystallized_desert || BIOME=eternal_starlight:glimmer_scrubland" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "route111_desert"
+
+  - events: [ "DIM=eternal_starlight:starlight", "BIOME=eternal_starlight:dark_swamp" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "petalburg"
+
+  # New night-only music; existing daytime selection follows.
+  - events: ["NIGHT", "DIM=eternal_starlight:starlight", "BIOME=eternal_starlight:ether_river || BIOME=eternal_starlight:shimmer_river"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "river_night"
+
+  - events: ["NIGHT", "DIM=eternal_starlight:starlight", "BIOME=eternal_starlight:ether_river || BIOME=eternal_starlight:shimmer_river || BIOME=eternal_starlight:icy_sea || BIOME=eternal_starlight:lush_shallow_sea || BIOME=eternal_starlight:starlit_sea || BIOME=eternal_starlight:spiral_kelp_forest || BIOME=eternal_starlight:solaris_isles"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "ocean_night"
+
+  - events: [ "DIM=eternal_starlight:starlight", "BIOME=eternal_starlight:ether_river || BIOME=eternal_starlight:shimmer_river || BIOME=eternal_starlight:icy_sea || BIOME=eternal_starlight:lush_shallow_sea || BIOME=eternal_starlight:starlit_sea || BIOME=eternal_starlight:spiral_kelp_forest || BIOME=eternal_starlight:solaris_isles" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "distant_shores"
+
+  # New night-only music; existing daytime selection follows.
+  - events: ["NIGHT", "DIM=eternal_starlight:starlight", "BIOME=eternal_starlight:permafrost_peaks || BIOME=eternal_starlight:starlight_permafrost_forest"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "snow_night_new"
+
+  - events: [ "DIM=eternal_starlight:starlight", "BIOME=eternal_starlight:permafrost_peaks || BIOME=eternal_starlight:starlight_permafrost_forest" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "snow_day"
+      - "snow_night"
+
+  - events: [ "DIM=eternal_starlight:starlight", "BIOME=eternal_starlight:lucent_mycelium_isle" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "lostlorn"
+
+  - events: [ "DIM=eternal_starlight:starlight", "BIOME=eternal_starlight:scarlet_forest" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "ilex"
+
+  - events: [ "DIM=eternal_starlight:starlight", "BIOME=eternal_starlight:starlight_dense_forest || BIOME=eternal_starlight:starlight_forest || BIOME=eternal_starlight:starlight_taiga || BIOME=eternal_starlight:torreya_forest" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "eterna"
+
+  - events: [ "DIM=eternal_starlight:starlight", "BIOME=eternal_starlight:the_abyss" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "distortion"
+
+  - events: [ "DIM=eternal_starlight:starlight", "BIOME=eternal_starlight:umbral_plains" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "lavender"
+
+  - events: [ "DIM=eternal_starlight:starlight" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "lostlorn"
+      - "distant_shores"
+      - "ilex"
+
+  # --- Deeper & Darker 1.4.1 / Otherside ---
+  - events: [ "DIM=deeperdarker:otherside", "BIOME=deeperdarker:blooming_caverns" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "lostlorn"
+
+  # New night-only music; existing daytime selection follows.
+  - events: ["NIGHT", "DIM=deeperdarker:otherside", "BIOME=deeperdarker:deeplands"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "cave_night"
+
+  - events: [ "DIM=deeperdarker:otherside", "BIOME=deeperdarker:deeplands" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "mtmoon_frlg"
+      - "mtmoon_soulsilver"
+      - "meteor_falls"
+      - "ruins_alph"
+
+  - events: [ "DIM=deeperdarker:otherside", "BIOME=deeperdarker:echoing_forest" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "lavender"
+
+  - events: [ "DIM=deeperdarker:otherside", "BIOME=deeperdarker:overcast_columns" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "distortion"
+
+  - events: [ "DIM=deeperdarker:otherside" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "lavender"
+      - "distortion"
+
+
+
+  - events: [ "CREDITS" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "distortion"
+
+  - events: [ "BIOME=biomesoplenty:end_corruption || BIOME=biomesoplenty:end_reef || BIOME=biomesoplenty:end_wilds" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "distortion"
+
+  - events: [ "DIM=END" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "distortion"
+
+  - events: [ "BIOME=minecraft:basalt_deltas || BIOME=minecraft:soul_sand_valley || BIOME=biomesoplenty:erupting_inferno || BIOME=biomesoplenty:visceral_heap || BIOME=biomesoplenty:withered_abyss" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "nether_harsh"
+
+  - events: [ "BIOME=biomesoplenty:crystalline_chasm || BIOME=biomesoplenty:undergrowth" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "nether"
+
+  - events: [ "DIM=NETHER" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "nether"
+
+  - events: [ "BIOME=minecraft:deep_dark" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "lavender"
+
+  # Additional overworld night atmosphere; daytime rules are unchanged.
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=minecraft:lush_caves"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "cave_night"
+
+  - events: [ "BIOME=minecraft:lush_caves" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "lostlorn"
+
+  # New night-only music; existing daytime selection follows.
+  - events: ["NIGHT", "DIM=OVERWORLD", "UNDERGROUND || DEEP_UNDERGROUND || BIOME=minecraft:dripstone_caves || BIOME=biomesoplenty:glowing_grotto || BIOME=biomesoplenty:spider_nest"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "cave_night"
+
+  - events: [ "UNDERGROUND || DEEP_UNDERGROUND || BIOME=minecraft:dripstone_caves || BIOME=biomesoplenty:glowing_grotto || BIOME=biomesoplenty:spider_nest" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "mtmoon_frlg"
+      - "mtmoon_soulsilver"
+      - "meteor_falls"
+      - "ruins_alph"
+
+
+  # Pumpkin Valley: dedicated Halloween theme before general surface rules.
+  - events: [ "DIM=OVERWORLD", "BIOME=biomeswevegone:pumpkin_valley" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "lavender"
+
+  # Snow / ice biomes: exact user-provided day/night pair.
+  # Kept above ocean/forest/mountain rules so snowy variants win those overlaps.
+  # New night-only music; existing daytime selection follows.
+  # Dry overworld regions: user-selected Plains night recording.
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=desert || BIOME=badlands || BIOME=savanna || BIOME=dryland || BIOME=scrubland || BIOME=chaparral || BIOME=outback || BIOMETAG=DESERT || BIOME=biomesoplenty:cold_desert || BIOME=biomesoplenty:volcanic_plains || BIOME=biomesoplenty:wasteland || BIOME=biomesoplenty:wasteland_steppe || BIOME=biomeswevegone:basalt_barrera || BIOME=biomeswevegone:red_rock_peaks || BIOME=biomeswevegone:red_rock_valley || BIOME=natures_spirit:arid_highlands || BIOME=natures_spirit:xeric_plains || BIOME=natures_spirit:lively_dunes || BIOME=natures_spirit:scorched_dunes || BIOME=natures_spirit:blooming_dunes || BIOME=natures_spirit:dusty_slopes || BIOME=natures_spirit:red_peaks"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "plains_night"
+
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=ocean || BIOME=biomeswevegone:dead_sea || BIOME=biomeswevegone:lush_stacks"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "ocean_night"
+
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=river"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "river_night"
+
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=snow || BIOME=frozen || BIOME=ice_spikes || BIOME=frosted || BIOME=glacier || BIOME=wintry || BIOME=minecraft:grove || BIOME=minecraft:jagged_peaks || BIOME=biomesoplenty:auroral_garden || BIOME=biomesoplenty:tundra || BIOME=biomeswevegone:eroded_borealis || BIOME=biomeswevegone:howling_peaks"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "snow_night_new"
+
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=biomeswevegone:forgotten_forest || BIOME=biomeswevegone:crimson_tundra"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "forgotten_night"
+
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=minecraft:plains || BIOME=minecraft:sunflower_plains"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "plains_night"
+
+  - events: [ "DAY", "BIOME=snow || BIOME=frozen || BIOME=ice_spikes || BIOME=frosted || BIOME=glacier || BIOME=wintry || BIOME=minecraft:grove || BIOME=minecraft:jagged_peaks || BIOME=biomesoplenty:auroral_garden || BIOME=biomesoplenty:tundra || BIOME=biomeswevegone:eroded_borealis || BIOME=biomeswevegone:howling_peaks" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "snow_day"
+
+  - events: [ "NIGHT", "BIOME=snow || BIOME=frozen || BIOME=ice_spikes || BIOME=frosted || BIOME=glacier || BIOME=wintry || BIOME=minecraft:grove || BIOME=minecraft:jagged_peaks || BIOME=biomesoplenty:auroral_garden || BIOME=biomesoplenty:tundra || BIOME=biomeswevegone:eroded_borealis || BIOME=biomeswevegone:howling_peaks" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "snow_night"
+
+  # Transition fallback (e.g. sunrise/sunset if neither DAY nor NIGHT is momentarily valid).
+  - events: [ "BIOME=snow || BIOME=frozen || BIOME=ice_spikes || BIOME=frosted || BIOME=glacier || BIOME=wintry || BIOME=minecraft:grove || BIOME=minecraft:jagged_peaks || BIOME=biomesoplenty:auroral_garden || BIOME=biomesoplenty:tundra || BIOME=biomeswevegone:eroded_borealis || BIOME=biomeswevegone:howling_peaks" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "snow_day"
+      - "snow_night"
+
+  # Additional overworld night atmosphere; daytime rules are unchanged.
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=minecraft:stony_peaks || BIOME=biomesoplenty:cold_desert || BIOME=biomesoplenty:muskeg || BIOME=biomeswevegone:aspen_boreal || BIOME=biomeswevegone:canadian_shield"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "snow_night_new"
+
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=minecraft:forest || BIOME=minecraft:birch_forest || BIOME=minecraft:dark_forest || BIOME=minecraft:old_growth_birch_forest || BIOME=minecraft:old_growth_pine_taiga || BIOME=minecraft:old_growth_spruce_taiga || BIOME=minecraft:taiga || BIOME=biomesoplenty:dead_forest || BIOME=biomesoplenty:old_growth_dead_forest || BIOME=biomesoplenty:ominous_woods || BIOME=biomesoplenty:woodland || BIOME=biomesoplenty:old_growth_woodland || BIOME=biomesoplenty:coniferous_forest || BIOME=biomesoplenty:redwood_forest || BIOME=biomesoplenty:seasonal_forest || BIOME=biomesoplenty:maple_woods || BIOME=biomesoplenty:aspen_glade || BIOME=biomesoplenty:mediterranean_forest || BIOME=biomeswevegone:black_forest || BIOME=biomeswevegone:ebony_woods || BIOME=biomeswevegone:weeping_witch_forest || BIOME=biomeswevegone:cika_woods || BIOME=biomeswevegone:coniferous_forest || BIOME=biomeswevegone:overgrowth_woodlands || BIOME=biomeswevegone:redwood_thicket || BIOME=biomeswevegone:zelkova_forest || BIOME=biomeswevegone:maple_taiga || BIOME=biomeswevegone:skyris_vale"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "forgotten_night"
+
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=minecraft:swamp || BIOME=minecraft:mangrove_swamp || BIOME=biomesoplenty:bayou || BIOME=biomesoplenty:bog || BIOME=biomesoplenty:floodplain || BIOME=biomesoplenty:marsh || BIOME=biomesoplenty:wetland || BIOME=biomesoplenty:hot_springs || BIOME=biomeswevegone:bayou || BIOME=biomeswevegone:cypress_swamplands || BIOME=biomeswevegone:cypress_wetlands || BIOME=biomeswevegone:pale_bog || BIOME=biomeswevegone:white_mangrove_marshes"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "river_night"
+
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=minecraft:meadow || BIOME=biomesoplenty:field || BIOME=biomesoplenty:forested_field || BIOME=biomesoplenty:grassland || BIOME=biomesoplenty:pasture || BIOME=biomesoplenty:prairie || BIOME=biomesoplenty:overgrown_greens || BIOME=biomesoplenty:orchard || BIOME=biomesoplenty:origin_valley || BIOME=biomesoplenty:fir_clearing || BIOME=biomeswevegone:prairie || BIOME=biomeswevegone:coconino_meadow || BIOME=biomeswevegone:amaranth_grassland || BIOME=biomeswevegone:orchard || BIOME=biomeswevegone:rose_fields || BIOME=biomeswevegone:temperate_grove"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "plains_night"
+
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=biomesoplenty:pumpkin_patch"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "lavender"
+
+  - events: [ "BIOME=biomeswevegone:dead_sea || BIOME=biomeswevegone:lush_stacks" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "distant_shores"
+
+  # Explicit night themes for Enchanted Tangle and Allium Shrubland.
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=biomeswevegone:enchanted_tangle"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "forgotten_night"
+
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=biomeswevegone:allium_shrubland"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "plains_night"
+
+  # Sakura Grove, Cherry Grove and Aspen Forest: user-selected river night recording.
+  - events: ["NIGHT", "DIM=OVERWORLD", "BIOME=biomeswevegone:sakura_grove || BIOME=minecraft:cherry_grove || BIOME=natures_spirit:aspen_forest"]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "river_night"
+
+  - events: [ "BIOME=biomesoplenty:auroral_garden || BIOME=biomesoplenty:jacaranda_glade || BIOME=biomesoplenty:lavender_field || BIOME=biomesoplenty:mystic_grove || BIOME=biomesoplenty:snowblossom_grove || BIOME=biomeswevegone:allium_shrubland || BIOME=biomeswevegone:amaranth_grassland || BIOME=biomeswevegone:coconino_meadow || BIOME=biomeswevegone:enchanted_tangle || BIOME=biomeswevegone:orchard || BIOME=biomeswevegone:sakura_grove" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "pinwheel"
+
+  - events: [ "BIOME=biomesoplenty:bayou || BIOME=biomesoplenty:bog || BIOME=biomesoplenty:floodplain || BIOME=biomesoplenty:fungal_jungle || BIOME=biomesoplenty:marsh || BIOME=biomesoplenty:muskeg || BIOME=biomesoplenty:rainforest || BIOME=biomesoplenty:rocky_rainforest || BIOME=biomesoplenty:tropics || BIOME=biomesoplenty:wetland || BIOME=biomeswevegone:bayou || BIOME=biomeswevegone:cypress_swamplands || BIOME=biomeswevegone:cypress_wetlands || BIOME=biomeswevegone:fragment_jungle || BIOME=biomeswevegone:jacaranda_jungle || BIOME=biomeswevegone:pale_bog || BIOME=biomeswevegone:tropical_rainforest || BIOME=biomeswevegone:white_mangrove_marshes" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "petalburg"
+
+
+  # Desert + savanna + dry-region family (vanilla and modded soft matches).
+  - events: [ "BIOME=desert || BIOME=savanna || BIOME=dryland || BIOME=scrubland || BIOME=chaparral || BIOME=outback || BIOMETAG=DESERT" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "route111_desert"
+
+  - events: [ "BIOME=biomeswevegone:red_rock_peaks || BIOME=biomeswevegone:red_rock_valley || BIOME=biomeswevegone:rugged_badlands || BIOME=biomeswevegone:sierra_badlands" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "route111_badlands"
+
+  - events: [ "BIOME=biomesoplenty:cold_desert || BIOME=biomesoplenty:dryland || BIOME=biomesoplenty:lush_desert || BIOME=biomesoplenty:lush_savanna || BIOME=biomesoplenty:volcanic_plains || BIOME=biomesoplenty:wasteland || BIOME=biomesoplenty:wasteland_steppe || BIOME=biomeswevegone:atacama_outback || BIOME=biomeswevegone:basalt_barrera || BIOME=biomeswevegone:mojave_desert || BIOME=biomeswevegone:windswept_desert" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "route111_desert"
+
+  - events: [ "BIOME=biomesoplenty:crag || BIOME=biomesoplenty:highland || BIOME=biomesoplenty:jade_cliffs || BIOME=biomesoplenty:moor || BIOME=biomesoplenty:volcano || BIOME=biomeswevegone:crag_gardens || BIOME=biomeswevegone:eroded_borealis || BIOME=biomeswevegone:howling_peaks" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "mt_coronet"
+
+  - events: [ "BIOME=biomesoplenty:dead_forest || BIOME=biomesoplenty:old_growth_dead_forest || BIOME=biomesoplenty:ominous_woods || BIOME=biomeswevegone:black_forest || BIOME=biomeswevegone:ebony_woods || BIOME=biomeswevegone:forgotten_forest || BIOME=biomeswevegone:crimson_tundra || BIOME=biomeswevegone:weeping_witch_forest" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "ilex"
+
+  - events: [ "BIOME=biomesoplenty:aspen_glade || BIOME=biomesoplenty:coniferous_forest || BIOME=biomesoplenty:field || BIOME=biomesoplenty:fir_clearing || BIOME=biomesoplenty:forested_field || BIOME=biomesoplenty:mediterranean_forest || BIOME=biomesoplenty:old_growth_woodland || BIOME=biomesoplenty:pumpkin_patch || BIOME=biomesoplenty:redwood_forest || BIOME=biomesoplenty:seasonal_forest || BIOME=biomesoplenty:snowy_coniferous_forest || BIOME=biomesoplenty:snowy_fir_clearing || BIOME=biomesoplenty:woodland || BIOME=biomeswevegone:aspen_boreal || BIOME=biomeswevegone:canadian_shield || BIOME=biomeswevegone:cika_woods || BIOME=biomeswevegone:coniferous_forest || BIOME=biomeswevegone:dacite_ridges || BIOME=biomeswevegone:frosted_coniferous_forest || BIOME=biomeswevegone:overgrowth_woodlands || BIOME=biomeswevegone:redwood_thicket || BIOME=biomeswevegone:skyris_vale || BIOME=biomeswevegone:zelkova_forest" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "eterna"
+
+  - events: [ "BIOME=biomesoplenty:grassland || BIOME=biomesoplenty:orchard || BIOME=biomesoplenty:overgrown_greens || BIOME=biomesoplenty:pasture || BIOME=biomesoplenty:prairie || BIOME=biomesoplenty:rocky_shrubland || BIOME=biomesoplenty:shrubland || BIOME=biomesoplenty:tundra || BIOME=biomeswevegone:firecracker_chaparral || BIOME=biomeswevegone:prairie || BIOME=biomeswevegone:rose_fields || BIOME=biomeswevegone:temperate_grove" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "virbank"
+      - "driftveil"
+      - "azalea"
+      - "rustboro"
+
+  - events: [ "BIOME=biomesoplenty:hot_springs || BIOME=biomesoplenty:maple_woods || BIOME=biomesoplenty:origin_valley || BIOME=biomesoplenty:scrubland || BIOME=biomesoplenty:snowy_maple_woods || BIOME=biomesoplenty:wintry_origin_valley || BIOME=biomeswevegone:araucaria_savanna || BIOME=biomeswevegone:baobab_savanna || BIOME=biomeswevegone:frosted_taiga || BIOME=biomeswevegone:ironwood_gour || BIOME=biomeswevegone:maple_taiga || BIOME=biomeswevegone:shattered_glacier" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "virbank"
+      - "driftveil"
+      - "pewter"
+      - "azalea"
+      - "rustboro"
+
+  - events: [ "UNDERWATER || BIOME=ocean" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "distant_shores"
+
+  - events: [ "BIOME=flower_forest || BIOME=cherry_grove || BIOMETAG=FLORAL" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "pinwheel"
+
+  - events: [ "BIOME=jungle || BIOME=swamp || BIOMETAG=SWAMP" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "petalburg"
+
+  - events: [ "BIOME=badlands" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "route111_badlands"
+
+  - events: [ "BIOME=desert || BIOME=savanna || BIOME=dryland || BIOME=scrubland || BIOME=chaparral || BIOME=outback || BIOMETAG=DESERT" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "route111_desert"
+
+  - events: [ "BIOME=mountain || BIOME=peak || BIOME=grove || BIOME=snowy_slopes || BIOMETAG=MOUNTAIN" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "mt_coronet"
+
+  - events: [ "BIOME=dark_forest || BIOME=old_growth" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "ilex"
+
+  - events: [ "BIOME=forest || BIOME=taiga || BIOMETAG=FOREST" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "eterna"
+
+  # Vanilla Overworld Plains only — Route 1 removed; Pewter City is the new plains theme.
+  - events: [ "DIM=OVERWORLD", "BIOME=minecraft:plains" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "pewter"
+
+  # Elevated open vanilla terrain.
+  - events: [ "DIM=OVERWORLD", "BIOME=minecraft:meadow || BIOME=minecraft:windswept_hills || BIOME=minecraft:windswept_forest || BIOME=minecraft:windswept_gravelly_hills" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "hidden_highland"
+
+  - events: [ "DIM=OVERWORLD" ]
+    forceStopMusicOnChanged: true
+    forceStartMusicOnValid: true
+    songs:
+      - "virbank"
+      - "driftveil"
+      - "pewter"
+      - "azalea"
+      - "rustboro"
