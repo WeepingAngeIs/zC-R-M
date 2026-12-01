@@ -35,8 +35,13 @@ output.write_text(json.dumps({
     'run_id': os.environ.get('GITHUB_RUN_ID'),
     'minecraft': '1.21.1', 'neoforge': '21.1.249',
     'method': 'javap -c -p against the exact Gradle-resolved Minecraft compile classpath in this run',
+    'pcm_allocation': 'GC-managed direct ByteBuffer, matching the official NeoForge 1.21.1 AudioStream example',
     'observations': observations,
     'screenshot': None,
     'scope': 'Read-only implementation evidence. The packaged runtime exercises streaming and cleanup separately.',
 }, indent=2) + '\n')
 print('PCM ownership evidence:', output)
+for observation in observations:
+    print(observation['class'], 'explicit_memFree=', observation['contains_memFree'])
+if any(observation['contains_memFree'] for observation in observations):
+    raise SystemExit('Minecraft explicitly frees a buffer; review ownership before shipping the GC-managed PCM stream.')

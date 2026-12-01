@@ -7,7 +7,7 @@ import javazoom.jl.decoder.Header;
 import javazoom.jl.decoder.JavaLayerException;
 import javazoom.jl.decoder.SampleBuffer;
 import net.minecraft.client.sounds.AudioStream;
-import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.BufferUtils;
 
 import javax.sound.sampled.AudioFormat;
 import java.io.BufferedInputStream;
@@ -109,10 +109,10 @@ public final class Mp3AudioStream implements AudioStream {
         if (Thread.currentThread().isInterrupted() || cancelled.getAsBoolean()) throw new IOException("MP3 playback was stopped");
         int frameBytes = structure.channels() * 2;
         int size = capacity - capacity % frameBytes;
-        // SoundBuffer takes ownership of returned PCM. Use LWJGL's allocator,
-        // never a GC-owned direct buffer whose cleaner could free it again.
-        ByteBuffer result = MemoryUtil.memAlloc(size).order(ByteOrder.LITTLE_ENDIAN);
-        boolean transferred = false;
+        // Match NeoForge's 1.21.1 AudioStream example: SoundBuffer retains a
+        // GC-managed direct buffer and does not explicitly free returned PCM.
+        // The hosted bytecode inspection verifies this exact baseline contract.
+        ByteBuffer result = BufferUtils.createByteBuffer(size).order(ByteOrder.LITTLE_ENDIAN);
         try {
             while (result.remaining() >= frameBytes) {
                 if (sampleOffset >= sampleLength && !decodeFrame()) break;
@@ -123,13 +123,10 @@ public final class Mp3AudioStream implements AudioStream {
             }
             result.flip();
             if (playback) PLAYBACK_PCM_BYTES.addAndGet(result.remaining());
-            transferred = true;
             return result;
         } catch (CancellationException stopped) {
             // Minecraft's streaming pump handles IOExceptions, not unchecked cancellation.
             throw new IOException("MP3 playback was stopped", stopped);
-        } finally {
-            if (!transferred) MemoryUtil.memFree(result);
         }
     }
 
