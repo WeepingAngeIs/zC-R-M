@@ -2,7 +2,15 @@
 
 All compilation and test execution are restricted to the repository's free, standard GitHub-hosted Ubuntu runner, using Minecraft 1.21.1, NeoForge 21.1.249 and Java 21. The runtime scripts refuse a local invocation. No existing player instance, server, or world is used.
 
-The beta.2 checks below are configured verification gates, **not a claim that they have already passed**. Use the commit, run, exact JAR checksum and successful steps in the resulting artifact to establish coverage. A failed run may upload partial diagnostic evidence.
+The beta.2 checks below are configured verification gates. Completed and pending coverage must be distinguished using the specific run and result. Use the commit, run, exact JAR checksum and successful steps in the resulting artifact to establish coverage. A failed run may upload partial diagnostic evidence.
+
+### Pinned continuation of incomplete playlist verification
+
+[Run 46733410383](https://github.com/WeepingAngeIs/zC-R-M/actions/runs/46733410383), product commit `fb86ebd759ea110932e7a0641b84aa5d00a14d11`, completed the build, all 78 unit tests, PCM implementation inspection, and the dedicated/client regression with all 12 original regression captures. Its playlist driver then rejected Minecraft's successful `fillbiome` reply because the reply said `biome entry/entries set` instead of containing the word `successfully`. That run did **not** complete the remaining playlist cases.
+
+An explicit `[resume-playlist]` commit message selects a continuation path in the same workflow. It downloads only pinned artifact `15534182233` (`crmp-evidence-46733410383-1`), verifies the original 950,141-byte beta.2 JAR against SHA-256 `ff450e9f8a81cb6d1fb080cf37f179e2d3b4b193ce4ff6efe0888cde248b2c04` and its manifest source commit, and rejects changes to production sources, test inputs, build configuration or the original audio generator. The completed build, tests, regression and PCM checks are reused; they are not rerun merely to reproduce evidence. The original JAR is not rebuilt. Gradle may compile the separate probe and unchanged source-based playlist server to finish the incomplete runtime checks.
+
+Only the stale `build/ci/playlist/` output is cleared for a fresh cold-start case. Original successful results and all 12 original PNGs retain their original source/run provenance; the original audit and index are also preserved. The consolidated artifact identifies which files came from run 46733410383 and which playlist observations came from the continuation. New playlist records distinguish the product's manifest commit from the actual test harness commit and run. A final checksum pass rejects alteration of preserved evidence or the original JAR. Normal pushes without the marker still execute every configured gate.
 
 ## Automated evidence
 
@@ -95,7 +103,7 @@ Each original PNG has a SHA-256, dimensions, scenario and capture time, paired w
 
 Screenshots show **visual context and the real preset UI only**. Playback, silence, overlap suppression, transfers, validation, migration and revision correctness require the paired JSON/logs. Unit checks, dedicated-server checks, classpath checks, archive audits and `javap` inspection have **no screenshot**. A successful smoke run with missing required captures fails the evidence-index step; a failed run keeps available evidence and identifies what is absent. Whole-run runtime measurements include framebuffer/PNG capture overhead and must be labelled accordingly.
 
-Keep original captures from this same run together. A separate visual demo must identify its own run and scope and cannot stand in for an earlier headless test. Only synthetic CI accounts, a disposable world, Minecraft/NeoForge UI, and original CRMP assets are used; no user worlds, player data, credentials, or private soundtrack assets belong in the artifact.
+Keep each set of original captures together with its actual run provenance. A pinned continuation may consolidate untouched originals from the completed baseline with new playlist captures, but it must explicitly identify reuse and must never relabel an old image as a new capture. A separate visual demo must identify its own run and scope and cannot stand in for an earlier headless test. Only synthetic CI accounts, a disposable world, Minecraft/NeoForge UI, and original CRMP assets are used; no user worlds, player data, credentials, or private soundtrack assets belong in the artifact.
 
 ### Preserved completed baseline: no screenshots
 

@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.jar.JarInputStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.Button;
@@ -178,6 +179,14 @@ public final class PlaylistSmoke {
                 "Production CRMP was loaded from development output rather than a packaged JAR: " + jar);
         String actualHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(jar)));
         require(expectedHash.equals(actualHash), "Loaded CRMP JAR differs from the deliverable");
+        String productCommit;
+        try (var archive = new JarInputStream(Files.newInputStream(jar))) {
+            require(archive.getManifest() != null, "Production JAR has no manifest");
+            productCommit = archive.getManifest().getMainAttributes().getValue("Build-Commit");
+        }
+        require(productCommit != null && productCommit.matches("[0-9a-f]{40}"), "Production JAR has no source commit");
+        require(productCommit.equals(System.getenv("CRMP_PLAYLIST_JAR_SOURCE_COMMIT")),
+                "Loaded production JAR source commit differs from its verified input");
         // Force the nested decoder to resolve in every scenario, including a
         // missing local pack. No external JLayer dependency is on this run.
         Class<?> decoder = Class.forName("javazoom.jl.decoder.Decoder", false, ClientRuntime.class.getClassLoader());
@@ -185,6 +194,8 @@ public final class PlaylistSmoke {
         packagedRuntime.put("jarFile", jar.getFileName().toString());
         packagedRuntime.put("jarSha256", actualHash);
         packagedRuntime.put("jarBytes", Files.size(jar));
+        packagedRuntime.put("productCommit", productCommit);
+        packagedRuntime.put("harnessCommit", System.getenv("GITHUB_SHA"));
         packagedRuntime.put("clientRuntimeClass", String.valueOf(ClientRuntime.class.getResource("ClientRuntime.class")));
         packagedRuntime.put("decoderClass", String.valueOf(decoder.getResource("Decoder.class")));
         packagedRuntime.put("sourceClassesOnRuntimeClasspath", false);
@@ -229,7 +240,9 @@ public final class PlaylistSmoke {
             result.putAll(extra);
             result.put("mode", MODE); result.put("phase", phase); result.put("ticks", ticks);
             result.put("elapsedSeconds", (System.nanoTime() - START) / 1e9);
-            result.put("sourceCommit", System.getenv("GITHUB_SHA"));
+            result.put("sourceCommit", packagedRuntime == null ? System.getenv("CRMP_PLAYLIST_JAR_SOURCE_COMMIT")
+                    : packagedRuntime.get("productCommit"));
+            result.put("harnessCommit", System.getenv("GITHUB_SHA"));
             result.put("runId", System.getenv("GITHUB_RUN_ID"));
             result.put("runAttempt", System.getenv("GITHUB_RUN_ATTEMPT"));
             result.put("fixtureAudio", "Original hosted sine-wave MP3s; no private recordings");

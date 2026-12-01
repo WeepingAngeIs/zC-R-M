@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: crmp-${{ github.ref }}
   cancel-in-progress: true
@@ -16,8 +17,23 @@ jobs:
     env:
       LIBGL_ALWAYS_SOFTWARE: 'true'
       ALSOFT_DRIVERS: 'null'
+      CRMP_RESUME_PLAYLIST: ${{ contains(github.event.head_commit.message, '[resume-playlist]') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reuse pinned completed build and regression evidence
+        if: env.CRMP_RESUME_PLAYLIST == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15534182233'
+          run-id: '46733410383'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .
+          merge-multiple: true
+      - name: Verify pinned JAR, unchanged production inputs, and reused evidence
+        if: env.CRMP_RESUME_PLAYLIST == 'true'
+        run: python3 scripts/prepare_playlist_resume.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -35,8 +51,10 @@ jobs:
             sudo timeout 150 apt-get "${task_apt_options[@]}" install -y -qq --no-install-recommends ffmpeg xvfb xauth libgl1-mesa-dri mesa-utils
           fi
       - name: Build and unit tests
+        if: env.CRMP_RESUME_PLAYLIST != 'true'
         run: gradle --no-daemon build inspectPcmOwnership --stacktrace
       - name: Dedicated server and client smoke
+        if: env.CRMP_RESUME_PLAYLIST != 'true'
         run: python3 scripts/hosted_smoke.py
       - name: Local songpack defaults and player selection smoke
         run: python3 scripts/playlist_smoke.py

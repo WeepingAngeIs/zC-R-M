@@ -31,6 +31,7 @@ success = False
 case_results = []
 deliverable = None
 deliverable_sha256 = None
+product_commit = None
 
 
 def packaged_jar():
@@ -45,15 +46,27 @@ def packaged_jar():
             raise RuntimeError('Production JAR contains a CI probe')
         if 'META-INF/jarjar/jlayer-1.0.1.jar' not in names:
             raise RuntimeError('Production JAR has no bundled JLayer decoder')
+        manifest = archive.read('META-INF/MANIFEST.MF').decode('utf-8').replace('\r\n', '\n').replace('\n ', '')
+        attributes = dict(line.split(': ', 1) for line in manifest.splitlines() if ': ' in line)
+        source_commit = attributes.get('Build-Commit', '')
+        if not re.fullmatch(r'[0-9a-f]{40}', source_commit):
+            raise RuntimeError('Production JAR has no valid source commit in its manifest')
+    resume_path = ROOT / 'build/ci/reused-baseline.json'
+    if os.environ.get('CRMP_RESUME_PLAYLIST') == 'true':
+        resume = json.loads(resume_path.read_text())
+        if not resume.get('success') or resume.get('jar_sha256') != digest or resume.get('source_commit') != source_commit:
+            raise RuntimeError('Resume JAR differs from the pinned, verified baseline')
+    elif source_commit != os.environ.get('GITHUB_SHA'):
+        raise RuntimeError('Normal workflow JAR source commit differs from this build')
     (OUT / 'packaged-runtime-input.json').write_text(json.dumps({
         'jar_file': jar.name, 'sha256': digest, 'bytes': jar.stat().st_size,
-        'source_commit': os.environ.get('GITHUB_SHA'),
+        'source_commit': source_commit, 'harness_commit': os.environ.get('GITHUB_SHA'),
         'run_id': os.environ.get('GITHUB_RUN_ID'),
         'runtime': 'Production mod JAR plus a separate hosted-only probe source set',
         'main_source_output_on_runtime_classpath': False,
         'external_jlayer_on_runtime_classpath': False,
     }, indent=2) + '\n')
-    return jar, digest
+    return jar, digest, source_commit
 
 
 def fixture():
@@ -168,7 +181,8 @@ def start(name, task, mode=None, directory=None):
     if mode:
         command += ['-PcrmpPlaylistMode=' + mode, '-PcrmpPlaylistDir=' + directory]
         command = ['xvfb-run', '-a', '-s', '-screen 0 1024x768x24'] + command
-    environment = dict(os.environ, CRMP_PLAYLIST_JAR_SHA256=deliverable_sha256)
+    environment = dict(os.environ, CRMP_PLAYLIST_JAR_SHA256=deliverable_sha256,
+                       CRMP_PLAYLIST_JAR_SOURCE_COMMIT=product_commit)
     child = subprocess.Popen(command, stdout=logfile, stderr=subprocess.STDOUT, start_new_session=True, env=environment)
     processes.append((child, logfile))
     return child
@@ -197,7 +211,8 @@ def set_biome(biome):
     for _ in range(20):
         response = rcon('fillbiome -16 96 -16 16 112 16 ' + biome)
         if 'not loaded' not in response.lower():
-            if 'successfully' not in response.lower():
+            observed_success = re.match(r'^[1-9]\d* biome (?:entry/entries|entries|entry) set between ', response)
+            if 'successfully' not in response.lower() and not observed_success:
                 raise RuntimeError('Biome fixture command failed: ' + response)
             return
         time.sleep(1)
@@ -224,7 +239,7 @@ def finish_client(child, mode):
 
 
 try:
-    deliverable, deliverable_sha256 = packaged_jar()
+    deliverable, deliverable_sha256, product_commit = packaged_jar()
     valid_pack, corrupt_pack = fixture()
     base = json.loads((ROOT / 'src/main/resources/presets/cobblemon.json').read_text())
     frozen = FROZEN.read_text()
@@ -295,7 +310,8 @@ try:
     success = True
 finally:
     (OUT / 'playlist-smoke-summary.json').write_text(json.dumps({
-        'success': success, 'hosted': True, 'source_commit': os.environ.get('GITHUB_SHA'),
+        'success': success, 'hosted': True, 'source_commit': product_commit,
+        'harness_commit': os.environ.get('GITHUB_SHA'),
         'run_id': os.environ.get('GITHUB_RUN_ID'), 'run_attempt': os.environ.get('GITHUB_RUN_ATTEMPT'),
         'client_cases': case_results, 'audio_device': 'OpenAL null driver',
         'private_recordings_used': False,

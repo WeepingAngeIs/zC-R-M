@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import zipfile
 import io
+import re
 
 out = Path('build/ci')
 out.mkdir(parents=True, exist_ok=True)
@@ -18,6 +19,16 @@ for path in jars:
     raw = path.read_bytes()
     with zipfile.ZipFile(path) as jar:
         names = jar.namelist()
+        manifest = jar.read('META-INF/MANIFEST.MF').decode('utf-8').replace('\r\n', '\n').replace('\n ', '')
+        attributes = dict(line.split(': ', 1) for line in manifest.splitlines() if ': ' in line)
+        product_commit = attributes.get('Build-Commit', '')
+        assert re.fullmatch(r'[0-9a-f]{40}', product_commit), 'JAR manifest has no valid product source commit'
+        if os.environ.get('CRMP_RESUME_PLAYLIST') == 'true':
+            reused = json.loads((out / 'reused-baseline.json').read_text())
+            assert reused.get('success') and reused['source_commit'] == product_commit
+            assert reused['jar_sha256'] == hashlib.sha256(raw).hexdigest() and reused['jar_bytes'] == len(raw), 'Resumed original JAR was modified'
+        else:
+            assert product_commit == os.environ.get('GITHUB_SHA'), 'JAR belongs to a different build commit'
         assert len(names) == len(set(names)), 'Duplicate archive entries'
         assert all(not x.startswith('/') and '..' not in Path(x).parts for x in names), 'Unsafe entry path'
         assert not any(x.startswith(('dev/anya/crmp/dev/', 'dev/anya/crmp/probe/')) for x in names), 'CI harness leaked into shipped JAR'
@@ -50,7 +61,9 @@ for path in jars:
         assert provenance['original_procedural_audio'] and not provenance['sampled_third_party_audio']
         assert provenance['license'] == 'CC0-1.0'
         record = {'file': str(path), 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(),
-                  'commit': os.environ.get('GITHUB_SHA'), 'run_id': os.environ.get('GITHUB_RUN_ID'),
+                  'commit': product_commit, 'source_commit': product_commit,
+                  'audit_commit': os.environ.get('GITHUB_SHA'), 'run_id': os.environ.get('GITHUB_RUN_ID'),
+                  'audit_run_id': os.environ.get('GITHUB_RUN_ID'),
                   'entries': len(names), 'original_audio': tracks, 'test_harness_excluded': True,
                   'third_party_code_bundled': True,
                   'licensed_decoder': {'coordinate': 'javazoom:jlayer:1.0.1', 'path': nested[0],
