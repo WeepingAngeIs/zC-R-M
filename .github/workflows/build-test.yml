@@ -27,7 +27,13 @@ jobs:
           gradle-version: '9.2.1'
           cache-read-only: false
       - name: Install audio and headless display tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg xvfb libgl1-mesa-dri mesa-utils
+        timeout-minutes: 7
+        run: |
+          task_apt_options=(-o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
+          if ! sudo timeout 150 apt-get "${task_apt_options[@]}" install -y -qq --no-install-recommends ffmpeg xvfb xauth libgl1-mesa-dri mesa-utils; then
+            sudo timeout 90 apt-get "${task_apt_options[@]}" update -qq
+            sudo timeout 150 apt-get "${task_apt_options[@]}" install -y -qq --no-install-recommends ffmpeg xvfb xauth libgl1-mesa-dri mesa-utils
+          fi
       - name: Build and unit tests
         run: gradle --no-daemon build inspectPcmOwnership --stacktrace
       - name: Dedicated server and client smoke
