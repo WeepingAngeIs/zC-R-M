@@ -65,7 +65,7 @@ final class MusicVoice extends AbstractTickableSoundInstance {
         // A valid event supplies Minecraft's bookkeeping. The real imported ID is
         // retained on this instance, and the stream always comes from the MP3.
         // Force streaming so a pack override can never select the anchor's Ogg.
-        this.sound = new Sound(getLocation().toString(), ConstantFloat.of(1), ConstantFloat.of(1),
+        this.sound = new Sound(getLocation(), ConstantFloat.of(1), ConstantFloat.of(1),
                 1, Sound.Type.FILE, true, false, 16);
         return anchor;
     }
