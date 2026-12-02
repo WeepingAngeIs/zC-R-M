@@ -82,8 +82,10 @@ def arena(dimension, block, biome_id):
     command_in(dimension, 'fill -1 99 3 2 103 3 minecraft:obsidian')
     command_in(dimension, 'fill 0 100 3 1 102 3 minecraft:air')
     command_in(dimension, 'setblock 0 100 3 minecraft:fire')
-    result = command_in(dimension, 'execute if block 0 100 3 minecraft:nether_portal run say CRMP_NATIVE_PORTAL_READY')
-    require('CRMP_NATIVE_PORTAL_READY' in result, 'Normal fire did not activate the obsidian portal')
+    # A terminal execute condition reports its result to RCON. /say broadcasts
+    # only to players/the server log and legitimately has an empty RCON reply.
+    result = command_in(dimension, 'execute if block 0 100 3 minecraft:nether_portal')
+    require(result.startswith('Test passed'), 'Native portal block check failed: ' + result)
 
 
 def add_nether_audio_overrides(archive):

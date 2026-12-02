@@ -100,6 +100,18 @@ jobs:
       - name: Preserve 67 original captures and unchanged candidate without repeating passes
         if: env.CRMP_HANDOFF_ONLY == 'true'
         run: python3 scripts/prepare_handoff.py
+      - name: Retain the original incomplete portal setup diagnostic
+        if: env.CRMP_HANDOFF_ONLY == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15636415959'
+          run-id: '46933750622'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build/reuse/handoff-setup-diagnostic
+          merge-multiple: true
+      - name: Preserve failed setup logs with their original nonvisual scope
+        if: env.CRMP_HANDOFF_ONLY == 'true'
+        run: python3 scripts/retain_handoff_setup.py
       - name: Reuse pinned completed build and regression evidence
         if: env.CRMP_RESUME_PLAYLIST == 'true'
         uses: actions/download-artifact@v4

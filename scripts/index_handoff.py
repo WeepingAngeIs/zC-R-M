@@ -58,6 +58,15 @@ for entry in reused.get('preserved_files', []):
         require(path.stat().st_size == entry['bytes'] and digest(path) == entry['sha256'], 'Retained original changed: ' + entry['path'])
     except Exception as error:
         problems.append(str(error))
+setup_diagnostic = get(OUT / 'reused-setup-46933750622/retention.json')
+if setup_diagnostic.get('original_run') != '46933750622' or setup_diagnostic.get('jar_sha256') != JAR_SHA:
+    problems.append('Missing original nonvisual setup diagnostic')
+for entry in setup_diagnostic.get('files', []):
+    try:
+        path = ROOT / safe_relative(entry['path'])
+        require(path.stat().st_size == entry['bytes'] and digest(path) == entry['sha256'], 'Retained setup diagnostic changed')
+    except Exception as error:
+        problems.append(str(error))
 
 captures = []
 for old in reused.get('captures', []):
@@ -184,6 +193,7 @@ index = {'artifact_name': ARTIFACT, 'source_commit': SOURCE, 'harness_commit': C
          'new_capture_count': sum(entry['status'] == 'captured' and not entry['reused_from_prior_run'] for entry in captures),
          'reused_capture_count': sum(entry['status'] == 'captured' and entry['reused_from_prior_run'] for entry in captures),
          'trainer_reused_from_run': BASELINE_RUN, 'wild_and_pvp_reused_from_run': '46850547033', 'wild_victory_reused_from_run': '46834333650',
+         'setup_diagnostic_retained': setup_diagnostic,
          'focused_tests_reused': 5, 'focused_tests_run_id': '46833256843', 'historical_beta2_tests_reused': 78,
          'dependencies': summary.get('dependencies', []), 'server_timing': server,
          'privacy_scope_files_checked': checked, 'upload_scope_safe': not privacy, 'problems': problems,
@@ -210,6 +220,7 @@ lines += ['', 'Screenshots are unmodified actual framebuffers after completed re
           '## Nonvisual results — no screenshots', '',
           '- [Independent audio and native-path review](handoff/independent-review.json), [source/channel trace](handoff/client/sound-observations.json), and [server results](handoff/server/server-finished.json). OpenAL null output; no human listening.',
           '- [Candidate and retained evidence verification](reused-handoff.json), [archive audit](archive-audit.json), and preserved original candidate test reports.', '',
+          '- [Original setup-only diagnostic](reused-setup-46933750622/retention.json): run 46933750622 stopped on an RCON reply assertion before client launch. No screenshot or handoff pass is attributed to it.', '',
           f'All {BASELINE_CAPTURES} retained PNGs retain their exact bytes, actual run and scope, including previous failures and the two limited early primary PvP frames. Relocated paths are indexed in `evidence-index.json`.', '',
           '## Remaining scope', '']
 lines += ['- ' + item for item in index['limitations'] + index['historical_visual_limits']]
