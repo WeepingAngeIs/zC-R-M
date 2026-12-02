@@ -4,6 +4,16 @@ All compilation and test execution are restricted to the repository's free, stan
 
 The checks below are configured verification gates. Completed and pending coverage must be distinguished using the specific run and result. Use the commit, run, exact JAR checksum and successful steps in the resulting artifact to establish coverage. A failed run may upload partial diagnostic evidence.
 
+## Native dimension handoff continuation
+
+The explicit `[dimension-handoff]` continuation runs only an uncovered vanilla Nether portal round trip during actual playback. It reuses the exact beta.3 JAR and all 67 original captures from trainer [run 46867473084](https://github.com/WeepingAngeIs/zC-R-M/actions/runs/46867473084), including retained wild/PvP evidence. Production inputs, original screenshots, completed tests and battle results remain unchanged. Only the separate observer/input probe is compiled on the standard free hosted runner.
+
+The disposable dedicated server builds and lights two ordinary obsidian portals. A real non-operator Survival client walks into each portal using registered forward input; the vanilla cooldown elapses outside the portal. Only the initial fixture position uses `/tp`; neither dimension crossing uses an administrative teleport, synthetic dimension event, or direct battle/music state write. The server records `PlayerChangedDimensionEvent`, actual dimensions and its native dispatch stack. The client records each real world change and first started ambient source, including actual OpenAL channel states/gains throughout both transitions. The exact native event API and completed-frame capture API were inspected in the official NeoForge 21.1.249 source archive, SHA-256 `59d680299ee7c02f296875dfc772e56d1b3fef952068d0fc76cf1d2916d35d3d`.
+
+The source mapping must select `pewter` in daytime Overworld plains, `nether` in Nether wastes, and `plains_night` after the Overworld is changed to nighttime beach while the player is away. The first new ambient source in each context must be current; no doubled music is allowed. An outgoing voice may finish its configured fade, but it must not remain after the bounded 100-client-tick handoff deadline. Each current pool must produce new MP3 PCM and actual playing-channel observations. Native vanilla-music attempts before, inside and after the Nether must be cancelled. Menu music must not restart during portal travel.
+
+Five original completed-frame checkpoints cover the initial Overworld, outbound portal, current Nether pool, return portal and final nighttime Overworld. The single named `crmp-evidence-<run>-<attempt>` artifact also retains the exact JAR, all prior originals, source/channel traces, authoritative server events/timing, hashes, logs and independent review. Nonvisual assertions have **no screenshot**; images establish context only. All fixture music is original CC0 synthetic tones, including Nether vanilla-music overrides. No private recordings are used or exported. This case does not test disconnect/rejoin, third-party dimensions, the full Unyielding/FancyMenu stack, human listening or physical audio hardware. Until the hosted run completes, this section is an implementation and acceptance description, not a passing result.
+
 ## Beta.3 battle return regression
 
 ### Authorized native NPC binding and trainer-only continuation
