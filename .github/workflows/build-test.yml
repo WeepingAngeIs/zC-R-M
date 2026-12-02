@@ -18,10 +18,23 @@ jobs:
       LIBGL_ALWAYS_SOFTWARE: 'true'
       ALSOFT_DRIVERS: 'null'
       CRMP_RESUME_PLAYLIST: ${{ contains(github.event.head_commit.message, '[resume-playlist]') && 'true' || 'false' }}
+      CRMP_BATTLE_ONLY: ${{ contains(github.event.head_commit.message, '[battle-only]') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Reuse latest green beta.2 artifact for real battle verification
+        if: env.CRMP_BATTLE_ONLY == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15535283061'
+          run-id: '46736208923'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build/reuse/beta2
+          merge-multiple: true
+      - name: Verify unchanged beta.2 binary and retain prior green evidence
+        if: env.CRMP_BATTLE_ONLY == 'true'
+        run: python3 scripts/prepare_battle_resume.py
       - name: Reuse pinned completed build and regression evidence
         if: env.CRMP_RESUME_PLAYLIST == 'true'
         uses: actions/download-artifact@v4
@@ -51,21 +64,29 @@ jobs:
             sudo timeout 150 apt-get "${task_apt_options[@]}" install -y -qq --no-install-recommends ffmpeg xvfb xauth libgl1-mesa-dri mesa-utils
           fi
       - name: Build and unit tests
-        if: env.CRMP_RESUME_PLAYLIST != 'true'
+        if: env.CRMP_RESUME_PLAYLIST != 'true' && env.CRMP_BATTLE_ONLY != 'true'
         run: gradle --no-daemon build inspectPcmOwnership --stacktrace
       - name: Dedicated server and client smoke
-        if: env.CRMP_RESUME_PLAYLIST != 'true'
+        if: env.CRMP_RESUME_PLAYLIST != 'true' && env.CRMP_BATTLE_ONLY != 'true'
         run: python3 scripts/hosted_smoke.py
       - name: Local songpack defaults and player selection smoke
+        if: env.CRMP_BATTLE_ONLY != 'true'
         run: python3 scripts/playlist_smoke.py
+      - name: Actual Cobblemon battle and ambient return on packaged beta.2
+        if: env.CRMP_BATTLE_ONLY == 'true'
+        run: python3 scripts/battle_smoke.py
       - name: Archive audit
-        if: always()
+        if: always() && env.CRMP_BATTLE_ONLY != 'true'
         run: python3 scripts/audit_jar.py
       - name: Index original screenshots and test evidence
-        if: always()
+        if: always() && env.CRMP_BATTLE_ONLY != 'true'
         run: python3 scripts/index_evidence.py
+      - name: Index real battle captures with reused evidence provenance
+        id: battle-evidence
+        if: always() && env.CRMP_BATTLE_ONLY == 'true'
+        run: python3 scripts/index_battle_evidence.py
       - name: Upload exact test artifact and evidence
-        if: always()
+        if: always() && (env.CRMP_BATTLE_ONLY != 'true' || steps.battle-evidence.outputs.upload_safe == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: crmp-evidence-${{ github.run_id }}-${{ github.run_attempt }}
@@ -79,4 +100,5 @@ jobs:
             run/ci-server/logs/latest.log
             run/ci-client/logs/latest.log
             run/ci-late-client/logs/latest.log
+
 

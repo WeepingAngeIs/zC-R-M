@@ -1,0 +1,282 @@
+"""Consolidate real battle evidence with unchanged prior captures and exact JAR provenance."""
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import struct
+
+if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('CRMP_BATTLE_ONLY') != 'true':
+    raise SystemExit('Battle evidence indexing is restricted to the explicit free hosted workflow path.')
+
+ROOT = Path.cwd()
+OUT = ROOT / 'build/ci'
+BATTLE = OUT / 'battle'
+OUT.mkdir(parents=True, exist_ok=True)
+SOURCE = 'fb86ebd759ea110932e7a0641b84aa5d00a14d11'
+JAR_NAME = 'cobblemon-reactive-music-presets-0.1.0-beta.2.jar'
+JAR_SHA256 = 'ff450e9f8a81cb6d1fb080cf37f179e2d3b4b193ce4ff6efe0888cde248b2c04'
+JAR_BYTES = 950141
+COMMIT = os.environ['GITHUB_SHA']
+RUN = os.environ['GITHUB_RUN_ID']
+ATTEMPT = os.environ['GITHUB_RUN_ATTEMPT']
+RUN_URL = f'https://github.com/WeepingAngeIs/zC-R-M/actions/runs/{RUN}'
+ARTIFACT_NAME = f'crmp-evidence-{RUN}-{ATTEMPT}'
+REQUIRED = ['battle-menu', 'battle-pre-ambient', 'battle-active', 'battle-priority',
+            'battle-move-ui', 'battle-choice-clicked', 'battle-ambient-return', 'battle-return-menu']
+problems = []
+
+
+def relative(path):
+    return str(path.relative_to(ROOT))
+
+
+def read_json(path, fallback):
+    try:
+        if not path.is_file() or path.is_symlink():
+            return fallback
+        return json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        problems.append(f'Cannot read {relative(path)}: {error}')
+        return fallback
+
+
+def safe_path(value):
+    if not isinstance(value, str) or not value or '\\' in value:
+        raise ValueError('Invalid evidence path')
+    path = PurePosixPath(value)
+    if path.is_absolute() or '..' in path.parts or '.' in path.parts:
+        raise ValueError('Unsafe evidence path')
+    return ROOT / Path(*path.parts)
+
+
+def file_digest(path):
+    if not path.is_file() or path.is_symlink():
+        raise ValueError('Evidence file is missing or linked: ' + relative(path))
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify_png(path, shot):
+    actual = file_digest(path)
+    raw = path.read_bytes()
+    if len(raw) < 24 or raw[:8] != b'\x89PNG\r\n\x1a\n' or raw[12:16] != b'IHDR':
+        raise ValueError('Capture has no valid PNG header')
+    width, height = struct.unpack('>II', raw[16:24])
+    if width < 1 or height < 1 or [width, height] != [shot.get('width'), shot.get('height')]:
+        raise ValueError('Capture dimensions disagree with its checkpoint')
+    if actual != shot.get('sha256'):
+        raise ValueError('Original capture checksum differs from its checkpoint')
+
+
+reused = read_json(OUT / 'reused-beta2.json', {})
+summary = read_json(BATTLE / 'runtime-result.json', {'success': False})
+finished = read_json(BATTLE / 'battle-finished.json', {})
+sound = read_json(BATTLE / 'sound-observations.json', {})
+if not reused.get('success') or reused.get('jar_sha256') != JAR_SHA256:
+    problems.append('No verified pinned beta.2 reuse record is available.')
+jar = ROOT / 'build/libs' / JAR_NAME
+jar_verified = False
+try:
+    if jar.stat().st_size != JAR_BYTES or file_digest(jar) != JAR_SHA256:
+        raise ValueError('The current deliverable differs from the exact tested beta.2 JAR')
+    jar_verified = True
+except (OSError, ValueError) as error:
+    problems.append(str(error))
+
+for saved in reused.get('preserved_files', []):
+    try:
+        path = safe_path(saved['path'])
+        if path.stat().st_size != saved['bytes'] or file_digest(path) != saved['sha256']:
+            raise ValueError('Reused evidence changed after retention: ' + saved['path'])
+    except (KeyError, OSError, ValueError) as error:
+        problems.append(str(error))
+
+captures = []
+for saved in reused.get('captures', []):
+    entry = dict(saved)
+    try:
+        verify_png(safe_path(saved['screenshot_path']), saved['screenshot'])
+        entry['scope'] = 'Unchanged original capture from its listed earlier run; paths relocated only in this index.'
+    except (KeyError, OSError, ValueError, struct.error) as error:
+        entry.update(status='invalid screenshot', reason=str(error))
+        problems.append(f'Reused {saved.get("checkpoint")}: {error}')
+    captures.append(entry)
+
+checkpoint_names = REQUIRED + (['failure'] if (BATTLE / 'failure.json').exists() else [])
+for name in checkpoint_names:
+    path = BATTLE / (name + '.json')
+    record = read_json(path, {})
+    shot = record.get('screenshot')
+    entry = {'checkpoint': 'battle/' + name, 'result': relative(path) if path.exists() else None,
+             'status': 'no screenshot', 'reason': 'The checkpoint was not reached or its capture did not complete.',
+             'reused_from_prior_run': False}
+    if shot:
+        try:
+            expected_path = 'build/ci/battle/screenshots/' + name + '.png'
+            if shot.get('path') != expected_path:
+                raise ValueError('Unexpected new screenshot path')
+            verify_png(safe_path(expected_path), shot)
+            if (record.get('sourceCommit') != SOURCE or record.get('harnessCommit') != COMMIT
+                    or str(record.get('runId')) != RUN or str(record.get('runAttempt')) != ATTEMPT):
+                raise ValueError('New capture belongs to a different product/harness/run')
+            packaged = record.get('packagedRuntime', {})
+            if (packaged.get('jarSha256') != JAR_SHA256 or packaged.get('productCommit') != SOURCE
+                    or packaged.get('harnessCommit') != COMMIT):
+                raise ValueError('New capture does not identify the exact packaged beta.2 JAR')
+            entry.update(status='captured', reason=None, screenshot=shot,
+                         screenshot_path=expected_path, source_commit=SOURCE, harness_commit=COMMIT,
+                         run_id=RUN, run_attempt=ATTEMPT, run_url=RUN_URL,
+                         packaged_jar_sha256=JAR_SHA256, runtime_source=record.get('runtimeSource'),
+                         scope='Original framebuffer from the real hosted Cobblemon client; paired results establish audio state.')
+        except (KeyError, OSError, ValueError, struct.error) as error:
+            entry.update(status='invalid screenshot', reason=str(error))
+            problems.append(f'{name}: {error}')
+    captures.append(entry)
+
+missing = [entry['checkpoint'] for entry in captures if entry.get('status') != 'captured'
+           and entry['checkpoint'] != 'battle/failure']
+if summary.get('success') is True:
+    if (summary.get('source_commit') != SOURCE or summary.get('harness_commit') != COMMIT
+            or str(summary.get('run_id')) != RUN or str(summary.get('run_attempt')) != ATTEMPT
+            or summary.get('packaged_jar_sha256') != JAR_SHA256):
+        problems.append('The successful runtime summary has different JAR/run provenance.')
+    if summary.get('private_recordings_used') is not False:
+        problems.append('The successful runtime summary does not confirm exclusion of private recordings.')
+    if finished.get('success') is not True:
+        problems.append('The driver reports success without a successful packaged-client completion record.')
+    if not sound:
+        problems.append('The successful battle scenario has no sound-observation results.')
+    if missing:
+        problems.append('Successful battle/runtime evidence is missing required captures: ' + ', '.join(missing))
+
+# The workflow uploads only these evidence/report trees and the pinned product
+# JAR. Generated fixture packs, dependency JARs, worlds and player state remain
+# outside them. Scan for accidental binary media or common credential formats;
+# filenames in errors are safe, and no matched credential value is printed.
+forbidden_suffixes = {'.mp3', '.ogg', '.wav', '.flac', '.m4a', '.zip', '.7z', '.rar',
+                      '.exe', '.dll', '.so', '.dylib', '.bat', '.ps1', '.class'}
+secret_patterns = [re.compile(r'\bgh[pousr]_[A-Za-z0-9]{30,}\b'),
+                   re.compile(r'\bgithub_pat_[A-Za-z0-9_]{30,}\b'),
+                   re.compile(r'\bAKIA[A-Z0-9]{16}\b'),
+                   re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----')]
+privacy_checked = 0
+privacy_problems = []
+for directory in (OUT, ROOT / 'build/libs', ROOT / 'build/reports', ROOT / 'build/test-results'):
+    if not directory.exists():
+        continue
+    for path in directory.rglob('*'):
+        if path.is_symlink():
+            privacy_problems.append('Evidence contains a symbolic link: ' + relative(path))
+            continue
+        if not path.is_file():
+            continue
+        privacy_checked += 1
+        if path.suffix.lower() in forbidden_suffixes or path.suffix.lower() == '.jar' and (path != jar or not jar_verified):
+            privacy_problems.append('Unexpected audio/archive/executable in upload scope: ' + relative(path))
+        if path.suffix.lower() in {'.log', '.json', '.jsonl', '.txt', '.xml', '.md', '.html', '.js'}:
+            text = path.read_text(encoding='utf-8', errors='replace')
+            if any(pattern.search(text) for pattern in secret_patterns):
+                privacy_problems.append('Possible credential material in upload scope: ' + relative(path))
+problems.extend(privacy_problems)
+if os.environ.get('GITHUB_OUTPUT'):
+    with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+        output.write('upload_safe=' + ('false' if privacy_problems else 'true') + '\n')
+
+headless = [
+    {'scenario': 'Exact production JAR, unchanged production sources, and preserved evidence integrity',
+     'evidence': ['build/ci/reused-beta2.json', 'build/ci/battle/runtime-result.json'],
+     'reason': 'File hashes, source comparisons and loaded-mod assertions have no graphical output.'},
+    {'scenario': 'Real battle lifecycle, audio ownership, vanilla suppression, and ambient return',
+     'evidence': ['build/ci/battle/sound-observations.json', 'build/ci/battle/battle-ended.json',
+                  'build/ci/battle/battle-finished.json', 'build/ci/battle/'],
+     'reason': 'Nonvisual runtime observations; screenshots show the battle UI, not audible playback or overlap.'},
+    {'scenario': 'Dedicated server and actual connected client fixture',
+     'evidence': ['build/ci/battle/runtime-result.json', 'build/ci/battle/'],
+     'reason': 'The dedicated server has no graphical screen. Its logs and server results are independent of client PNGs.'},
+    {'scenario': 'Preserved 78 unit tests and prior dedicated-server/playlist checks',
+     'evidence': [reused.get('preserved_directory', 'build/ci/reused-beta2-46736208923') + '/build/ci/EVIDENCE.md'],
+     'reason': 'Completed prior checks were reused without rerunning them; their original run/source labels remain unchanged.',
+     'reused_from_prior_run': True},
+]
+for check in headless:
+    check.update(screenshot=None, status='no screenshot')
+    if not check.get('reused_from_prior_run'):
+        check.update(source_commit=SOURCE, harness_commit=COMMIT, run_id=RUN, run_url=RUN_URL)
+
+index = {
+    'artifact_name': ARTIFACT_NAME, 'source_commit': SOURCE, 'harness_commit': COMMIT,
+    'run_id': RUN, 'run_attempt': ATTEMPT, 'run_url': RUN_URL,
+    'tested_jar': {'file': 'build/libs/' + JAR_NAME, 'sha256': JAR_SHA256, 'bytes': JAR_BYTES,
+                   'source_commit': SOURCE, 'rebuilt_in_this_run': False},
+    'runtime_success': summary.get('success') is True and finished.get('success') is True,
+    'runtime_result': 'build/ci/battle/runtime-result.json',
+    'screenshots_complete': not missing and not problems,
+    'new_capture_count': sum(entry['status'] == 'captured' and not entry['reused_from_prior_run'] for entry in captures),
+    'reused_capture_count': sum(entry['status'] == 'captured' and entry['reused_from_prior_run'] for entry in captures),
+    'captures': captures, 'headless_checks': headless,
+    'reused_evidence': {key: value for key, value in reused.items() if key not in {'preserved_files', 'captures'}},
+    'dependencies': summary.get('dependencies'),
+    'privacy_scope_files_checked': privacy_checked,
+    'upload_scope_safe': not privacy_problems,
+    'problems': problems,
+    'scope': [
+        'Production beta.2 is the unchanged previously delivered JAR; only the hosted test harness changed.',
+        'New screenshots are original full Minecraft framebuffers from this real Cobblemon client run. Older captures retain their original runs, commits and checksums.',
+        'The prior 26 captures, 78 passing unit tests and completed regression/playlist checks were preserved rather than rerun.',
+        'Exact Unyielding rule data is distinct from audio: hosted MP3/Ogg fixtures are newly synthesized short test tones without private recordings.',
+        'No hearing, decoding or playback claim for Anya\'s actual local recordings follows from fixture results.',
+        'OpenAL null audio driver: there was no human listening or physical speaker/microphone check.',
+        'The new scenario uses real Cobblemon battle state, packets and user controls; screenshots alone do not prove the audio assertions.',
+        'Disposable synthetic accounts/worlds only; no live/TEST installations, user player files or private soundtrack payloads.',
+        'This is the pinned minimal compatibility fixture, not a test of the complete Unyielding pack or FancyMenu/private battle-pack configuration.',
+    ],
+}
+(OUT / 'evidence-index.json').write_text(json.dumps(index, indent=2) + '\n')
+
+lines = ['# CRMP beta.2 real Cobblemon battle evidence', '',
+         f'- Artifact: `{ARTIFACT_NAME}`', f'- Run: [{RUN}, attempt {ATTEMPT}]({RUN_URL})',
+         f'- Tested product commit: `{SOURCE}`', f'- Test-harness commit: `{COMMIT}`',
+         f'- Exact JAR: `{JAR_NAME}` ({JAR_BYTES} bytes)', f'- JAR SHA-256: `{JAR_SHA256}`',
+         f'- Battle runtime completed: `{index["runtime_success"]}`',
+         f'- Required original captures complete: `{index["screenshots_complete"]}`', '',
+         'The exact previously delivered JAR was reused. No product rebuild, local launch, private recording or full-pack claim is implied.', '',
+         '## New real-client captures', '',
+         '| Scenario | Original PNG | Paired runtime result | Actual run |', '|---|---|---|---|']
+for entry in captures:
+    if entry['reused_from_prior_run']:
+        continue
+    name = entry['checkpoint']
+    shot = ('[PNG](' + entry['screenshot_path'].removeprefix('build/ci/') + ')') if entry['status'] == 'captured' else '**No screenshot**'
+    result = ('[JSON](' + entry['result'].removeprefix('build/ci/') + ')') if entry.get('result') else 'Not reached'
+    origin = f'[{RUN}]({RUN_URL})' if entry.get('run_id') else 'Not reached'
+    lines.append(f'| {name} | {shot} | {result} | {origin} |')
+lines += ['', 'The PNGs establish visual context and actual UI. Use the JSON observations and logs for battle state, music ownership and no-overlap assertions.',
+          '', '## Preserved completed evidence', '',
+          '- Prior green artifact: `crmp-evidence-46736208923-1` (ID `15535283061`).',
+          '- The old evidence is byte-for-byte unchanged under `reused-beta2-46736208923/`. Original JSON paths remain relative to that original archive; this index records their new locations.',
+          '- [Original complete evidence index](reused-beta2-46736208923/build/ci/EVIDENCE.md)', '',
+          '| Original checkpoint | Preserved PNG | Original capture run |', '|---|---|---|']
+for entry in captures:
+    if not entry['reused_from_prior_run']:
+        continue
+    shot = ('[PNG](' + entry['screenshot_path'].removeprefix('build/ci/') + ')') if entry['status'] == 'captured' else '**No screenshot**'
+    lines.append(f'| {entry["checkpoint"]} | {shot} | [{entry["run_id"]}]({entry["run_url"]}) |')
+lines += ['', '## Checks with no screenshot', '']
+for check in headless:
+    lines.append(f'- **{check["scenario"]}: no screenshot.** {check["reason"]} Evidence: ' + ', '.join('`' + path + '`' for path in check['evidence']) + '.')
+lines += ['', '## Scope and gaps', ''] + ['- ' + note for note in index['scope']]
+if not index['runtime_success']:
+    lines += ['', '## Incomplete runtime', '',
+              'The new battle scenario did not complete successfully. Inspect `battle/runtime-result.json`, `battle/failure.json` when present, and the process logs. Missing checkpoints are not passes.']
+if problems:
+    lines += ['', '## Evidence problems', ''] + ['- ' + problem for problem in problems]
+(OUT / 'EVIDENCE.md').write_text('\n'.join(lines) + '\n')
+if os.environ.get('GITHUB_STEP_SUMMARY'):
+    with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
+        output.write(f'\n## Exact beta.2 battle evidence\n\nArtifact: `{ARTIFACT_NAME}`. '
+                     f'New original captures: {index["new_capture_count"]}/{len(REQUIRED)}; '
+                     f'preserved originals: {index["reused_capture_count"]}/26. '
+                     f'Battle completed: `{index["runtime_success"]}`. '
+                     'See `build/ci/EVIDENCE.md` for per-capture provenance and nonvisual checks.\n')
+if problems:
+    raise SystemExit('\n'.join(problems))

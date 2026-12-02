@@ -67,9 +67,25 @@ neoForge {
             programArguments.addAll '--username', 'CRMPPlaylist', '--width', '854', '--height', '480'
             systemProperty 'crmp.playlistSmoke', project.findProperty('crmpPlaylistMode') ?: 'cold'
         }
+        ciBattleServer {
+            server()
+            sourceSet = sourceSets.packagedProbe
+            programArgument '--nogui'
+            gameDirectory = file('run/ci-battle-server')
+            systemProperty 'crmp.battleServerSmoke', 'true'
+            jvmArguments.addAll '-Xms512m', '-Xmx2500m'
+        }
+        ciBattleClient {
+            client()
+            sourceSet = sourceSets.packagedProbe
+            gameDirectory = file('run/ci-battle-client')
+            programArguments.addAll '--username', 'CRMPBattle', '--width', '854', '--height', '480'
+            systemProperty 'crmp.battleSmoke', 'true'
+            jvmArguments.addAll '-Xms512m', '-Xmx3G'
+        }
         configureEach {
             logLevel = org.slf4j.event.Level.INFO
-            loadedMods = [neoForge.mods.getByName(name == 'ciPlaylist' ? 'crmp_probe' : 'crmp')]
+            loadedMods = [neoForge.mods.getByName(name == 'ciPlaylist' || name.startsWith('ciBattle') ? 'crmp_probe' : 'crmp')]
         }
     }
 }
@@ -85,7 +101,13 @@ dependencies {
     ciClientAdditionalRuntimeClasspath 'javazoom:jlayer:1.0.1'
     ciLateClientAdditionalRuntimeClasspath 'javazoom:jlayer:1.0.1'
     jlayerSources 'javazoom:jlayer:1.0.1:sources'
-    packagedProbeCompileOnly sourceSets.main.output
+    if (project.findProperty('crmpBattleOnly') == 'true') {
+        // The continuation compiles only its separate observer/driver against the
+        // already-tested binary. No production compile, build or audio regeneration.
+        packagedProbeCompileOnly files('build/libs/cobblemon-reactive-music-presets-0.1.0-beta.2.jar')
+    } else {
+        packagedProbeCompileOnly sourceSets.main.output
+    }
     // Minecraft supplies Gson at runtime; plain JVM tests need it explicitly.
     testImplementation 'com.google.code.gson:gson:2.10.1'
     testImplementation platform('org.junit:junit-bom:5.11.4')
@@ -120,6 +142,30 @@ def verifyPackagedProbeIsolation = tasks.register('verifyPackagedProbeIsolation'
     }
 }
 neoForge.runs.ciPlaylist.taskBefore verifyPackagedProbeIsolation
+
+tasks.register('verifyBattleProbeIsolation') {
+    doLast {
+        def reports = [:]
+        ['ciBattleServer', 'ciBattleClient'].each { runName ->
+            def runtimeFiles = sourceSets.packagedProbe.runtimeClasspath.files +
+                    configurations.getByName(runName + 'LegacyClasspath').files
+            def mainOutput = sourceSets.main.output.files.collect { it.canonicalFile }
+            def forbidden = runtimeFiles.findAll {
+                mainOutput.contains(it.canonicalFile) || it.name.toLowerCase(Locale.ROOT).contains('jlayer') ||
+                        it.name.startsWith('cobblemon-reactive-music-presets-')
+            }
+            if (!forbidden.empty) throw new GradleException('Battle probe contains production/decode classes on its runtime classpath: ' + forbidden)
+            reports[runName] = [mainOutputOnRuntimeClasspath: false, externalJLayerOnRuntimeClasspath: false,
+                               runtimeFiles: runtimeFiles.collect { it.name }.sort()]
+        }
+        def report = layout.buildDirectory.file('ci/battle/probe-isolation.json').get().asFile
+        report.parentFile.mkdirs()
+        report.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([
+            success: true, harnessCommit: System.getenv('GITHUB_SHA'), runId: System.getenv('GITHUB_RUN_ID'),
+            runs: reports, scope: 'Both sides load exact production CRMP, Cobblemon and KFF JARs from disposable mods directories.'
+        ])) + '\n'
+    }
+}
 
 tasks.register('inspectPcmOwnership', Exec) {
     dependsOn 'classes'
@@ -156,4 +202,5 @@ tasks.named('jar') {
         'Implementation-Version': project.version,
         'Build-Commit': System.getenv('GITHUB_SHA') ?: 'unbuilt-local-source')
 }
+
 
