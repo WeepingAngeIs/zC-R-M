@@ -18,12 +18,13 @@ jobs:
       LIBGL_ALWAYS_SOFTWARE: 'true'
       ALSOFT_DRIVERS: 'null'
       CRMP_RESUME_PLAYLIST: ${{ contains(github.event.head_commit.message, '[resume-playlist]') && 'true' || 'false' }}
-      CRMP_BATTLE_ONLY: ${{ (contains(github.event.head_commit.message, '[battle-only]') || contains(github.event.head_commit.message, '[battle-fix]') || contains(github.event.head_commit.message, '[battle-fix-resume]') || contains(github.event.head_commit.message, '[battle-cases]') || contains(github.event.head_commit.message, '[trainer-battle]') || contains(github.event.head_commit.message, '[dimension-handoff]')) && 'true' || 'false' }}
+      CRMP_BATTLE_ONLY: ${{ (contains(github.event.head_commit.message, '[battle-only]') || contains(github.event.head_commit.message, '[battle-fix]') || contains(github.event.head_commit.message, '[battle-fix-resume]') || contains(github.event.head_commit.message, '[battle-cases]') || contains(github.event.head_commit.message, '[trainer-battle]') || contains(github.event.head_commit.message, '[dimension-handoff]') || contains(github.event.head_commit.message, '[dimension-fix]')) && 'true' || 'false' }}
       CRMP_BATTLE_FIX: ${{ (contains(github.event.head_commit.message, '[battle-fix]') || contains(github.event.head_commit.message, '[battle-fix-resume]')) && 'true' || 'false' }}
       CRMP_BATTLE_FIX_RESUME: ${{ contains(github.event.head_commit.message, '[battle-fix-resume]') && 'true' || 'false' }}
       CRMP_BATTLE_CASES: ${{ contains(github.event.head_commit.message, '[battle-cases]') && 'true' || 'false' }}
       CRMP_TRAINER_ONLY: ${{ contains(github.event.head_commit.message, '[trainer-battle]') && 'true' || 'false' }}
-      CRMP_HANDOFF_ONLY: ${{ contains(github.event.head_commit.message, '[dimension-handoff]') && 'true' || 'false' }}
+      CRMP_HANDOFF_ONLY: ${{ (contains(github.event.head_commit.message, '[dimension-handoff]') || contains(github.event.head_commit.message, '[dimension-fix]')) && 'true' || 'false' }}
+      CRMP_HANDOFF_FIX: ${{ contains(github.event.head_commit.message, '[dimension-fix]') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,7 +90,7 @@ jobs:
         if: env.CRMP_TRAINER_ONLY == 'true'
         run: python3 scripts/prepare_trainer_battle.py
       - name: Reuse exact beta.3 and completed trainer, wild and PvP evidence
-        if: env.CRMP_HANDOFF_ONLY == 'true'
+        if: env.CRMP_HANDOFF_ONLY == 'true' && env.CRMP_HANDOFF_FIX != 'true'
         uses: actions/download-artifact@v4
         with:
           artifact-ids: '15596237044'
@@ -98,10 +99,10 @@ jobs:
           path: build/reuse/handoff-baseline
           merge-multiple: true
       - name: Preserve 67 original captures and unchanged candidate without repeating passes
-        if: env.CRMP_HANDOFF_ONLY == 'true'
+        if: env.CRMP_HANDOFF_ONLY == 'true' && env.CRMP_HANDOFF_FIX != 'true'
         run: python3 scripts/prepare_handoff.py
       - name: Retain the original incomplete portal setup diagnostic
-        if: env.CRMP_HANDOFF_ONLY == 'true'
+        if: env.CRMP_HANDOFF_ONLY == 'true' && env.CRMP_HANDOFF_FIX != 'true'
         uses: actions/download-artifact@v4
         with:
           artifact-ids: '15636415959'
@@ -110,8 +111,20 @@ jobs:
           path: build/reuse/handoff-setup-diagnostic
           merge-multiple: true
       - name: Preserve failed setup logs with their original nonvisual scope
-        if: env.CRMP_HANDOFF_ONLY == 'true'
+        if: env.CRMP_HANDOFF_ONLY == 'true' && env.CRMP_HANDOFF_FIX != 'true'
         run: python3 scripts/retain_handoff_setup.py
+      - name: Reuse original stale-dimension regression and retained native battle evidence
+        if: env.CRMP_HANDOFF_FIX == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15637043034'
+          run-id: '46934052356'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build/reuse/handoff-regression
+          merge-multiple: true
+      - name: Preserve 70 original captures and historical beta.3 coverage
+        if: env.CRMP_HANDOFF_FIX == 'true'
+        run: python3 scripts/prepare_handoff_fix.py
       - name: Reuse pinned completed build and regression evidence
         if: env.CRMP_RESUME_PLAYLIST == 'true'
         uses: actions/download-artifact@v4
@@ -164,6 +177,14 @@ jobs:
       - name: Native trainer interaction and Forfeit exit on the unchanged exact JAR
         if: env.CRMP_TRAINER_ONLY == 'true'
         run: python3 scripts/trainer_battle.py
+      - name: Build the narrow beta.4 dimension lifecycle fix
+        if: env.CRMP_HANDOFF_FIX == 'true'
+        run: gradle --no-daemon jar --stacktrace
+      - name: Audit and bind the new exact beta.4 candidate
+        if: env.CRMP_HANDOFF_FIX == 'true'
+        run: |
+          python3 scripts/audit_jar.py
+          python3 scripts/handoff_candidate.py
       - name: Native portal round trip with current ambient and no doubled music
         if: env.CRMP_HANDOFF_ONLY == 'true'
         run: python3 scripts/dimension_handoff.py

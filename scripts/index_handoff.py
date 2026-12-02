@@ -41,7 +41,7 @@ def png(path, shot):
 OUT.mkdir(parents=True, exist_ok=True)
 reused = get(OUT / 'reused-handoff.json')
 summary = get(HANDOFF / 'runtime-result.json')
-if not (reused.get('success') is True and reused.get('jar_sha256') == JAR_SHA
+if not (reused.get('success') is True and reused.get('jar_sha256') == (PRIOR_JAR_SHA if HANDOFF_FIX else JAR_SHA)
         and reused.get('run_id') == BASELINE_RUN and reused.get('original_captures_preserved') == BASELINE_CAPTURES
         and reused.get('trainer_forfeit_reused') is True and reused.get('wild_and_pvp_reused') is True):
     problems.append('Missing intact candidate and trainer/wild/PvP reuse record')
@@ -58,12 +58,14 @@ for entry in reused.get('preserved_files', []):
         require(path.stat().st_size == entry['bytes'] and digest(path) == entry['sha256'], 'Retained original changed: ' + entry['path'])
     except Exception as error:
         problems.append(str(error))
-setup_diagnostic = get(OUT / 'reused-setup-46933750622/retention.json')
-if setup_diagnostic.get('original_run') != '46933750622' or setup_diagnostic.get('jar_sha256') != JAR_SHA:
+diagnostic_base = ROOT / safe_relative(reused['preserved_directory']) if HANDOFF_FIX and reused.get('preserved_directory') else ROOT
+setup_diagnostic_path = diagnostic_base / 'build/ci/reused-setup-46933750622/retention.json'
+setup_diagnostic = get(setup_diagnostic_path)
+if setup_diagnostic.get('original_run') != '46933750622' or setup_diagnostic.get('jar_sha256') != (PRIOR_JAR_SHA if HANDOFF_FIX else JAR_SHA):
     problems.append('Missing original nonvisual setup diagnostic')
 for entry in setup_diagnostic.get('files', []):
     try:
-        path = ROOT / safe_relative(entry['path'])
+        path = diagnostic_base / safe_relative(entry['path'])
         require(path.stat().st_size == entry['bytes'] and digest(path) == entry['sha256'], 'Retained setup diagnostic changed')
     except Exception as error:
         problems.append(str(error))
@@ -188,27 +190,33 @@ if os.environ.get('GITHUB_OUTPUT'):
         output.write('upload_safe=' + ('false' if privacy else 'true') + '\n')
 index = {'artifact_name': ARTIFACT, 'source_commit': SOURCE, 'harness_commit': COMMIT, 'run_id': RUN, 'run_attempt': ATTEMPT,
          'run_url': RUN_URL, 'runtime_success': passed and not problems,
-         'tested_jar': {'file': 'build/libs/' + JAR_NAME, 'bytes': JAR_BYTES, 'sha256': JAR_SHA, 'source_commit': SOURCE, 'rebuilt_in_this_run': False},
+         'tested_jar': {'file': 'build/libs/' + JAR_NAME, 'bytes': JAR_BYTES, 'sha256': JAR_SHA, 'source_commit': SOURCE, 'rebuilt_in_this_run': HANDOFF_FIX},
          'dimension_handoff': review, 'captures': captures,
          'new_capture_count': sum(entry['status'] == 'captured' and not entry['reused_from_prior_run'] for entry in captures),
          'reused_capture_count': sum(entry['status'] == 'captured' and entry['reused_from_prior_run'] for entry in captures),
-         'trainer_reused_from_run': BASELINE_RUN, 'wild_and_pvp_reused_from_run': '46850547033', 'wild_victory_reused_from_run': '46834333650',
+         'trainer_reused_from_run': '46867473084', 'wild_and_pvp_reused_from_run': '46850547033', 'wild_victory_reused_from_run': '46834333650',
          'setup_diagnostic_retained': setup_diagnostic,
          'focused_tests_reused': 5, 'focused_tests_run_id': '46833256843', 'historical_beta2_tests_reused': 78,
+         'focused_tests_scope': 'Historical beta.3 tests; not beta.4 test passes' if HANDOFF_FIX else 'Reused exact beta.3 tests',
+         'candidate_unit_tests_executed_this_run': 0,
          'dependencies': summary.get('dependencies', []), 'server_timing': server,
          'privacy_scope_files_checked': checked, 'upload_scope_safe': not privacy, 'problems': problems,
          'historical_visual_limits': reused.get('historical_visual_limits', []),
          'headless_checks': [
              {'scenario': 'Actual source/channel exclusivity and destination pools', 'screenshot': None, 'evidence': 'handoff/independent-review.json and handoff/client/sound-observations.json'},
              {'scenario': 'Authoritative native portal transitions and server timing', 'screenshot': None, 'evidence': 'handoff/server/server-dimension-1.json, server-dimension-2.json and server-finished.json'},
-             {'scenario': 'Exact JAR, prior originals, completed candidate tests', 'screenshot': None, 'evidence': 'reused-handoff.json, archive-audit.json and retained reports'}],
+             {'scenario': 'Exact JAR, prior originals, completed candidate tests', 'screenshot': None, 'evidence': 'reused-handoff.json, archive-audit.json and historically scoped reports'}],
          'limitations': summary.get('limitations', ['Incomplete runtime; inspect original failure records and logs.'])}
 write(OUT / 'evidence-index.json', index)
-lines = ['# Exact beta.3 native dimension handoff evidence', '',
+if HANDOFF_FIX and passed and not problems:
+    candidate = get(OUT / 'handoff-candidate.json')
+    candidate.update(runtime_verification='native dimension round trip passed', runtime_run_id=RUN)
+    write(OUT / 'handoff-candidate.json', candidate)
+lines = ['# Exact ' + ('beta.4' if HANDOFF_FIX else 'beta.3') + ' native dimension handoff evidence', '',
          f'- Run: [{RUN}, attempt {ATTEMPT}]({RUN_URL})', f'- Artifact: `{ARTIFACT}`',
-         f'- Product: `{SOURCE}`; separate harness: `{COMMIT}`', f'- Unchanged JAR: `{JAR_NAME}` ({JAR_BYTES} bytes)',
+         f'- Product: `{SOURCE}`; separate harness: `{COMMIT}`', f'- Exact JAR: `{JAR_NAME}` ({JAR_BYTES} bytes)',
          f'- JAR SHA-256: `{JAR_SHA}`', f'- Handoff verified: `{index["runtime_success"]}`', '',
-         'Only the new native Nether portal round trip ran. Completed trainer/wild/PvP, defaults/reload and focused-test evidence was retained without repetition. Both client and dedicated server loaded the exact packaged candidate.', '',
+         'Only the new native Nether portal round trip ran. Completed trainer/wild/PvP, defaults/reload and focused-test evidence was retained with its original product/run scope. Historical beta.3 passes are not beta.4 passes. Both new client and dedicated server loaded the exact packaged candidate.', '',
          '## Original screenshots', '', '| Scenario | Original PNG | Paired result |', '|---|---|---|']
 for entry in captures:
     if entry['reused_from_prior_run']:
@@ -220,7 +228,7 @@ lines += ['', 'Screenshots are unmodified actual framebuffers after completed re
           '## Nonvisual results — no screenshots', '',
           '- [Independent audio and native-path review](handoff/independent-review.json), [source/channel trace](handoff/client/sound-observations.json), and [server results](handoff/server/server-finished.json). OpenAL null output; no human listening.',
           '- [Candidate and retained evidence verification](reused-handoff.json), [archive audit](archive-audit.json), and preserved original candidate test reports.', '',
-          '- [Original setup-only diagnostic](reused-setup-46933750622/retention.json): run 46933750622 stopped on an RCON reply assertion before client launch. No screenshot or handoff pass is attributed to it.', '',
+          '- [Original setup-only diagnostic](' + str(setup_diagnostic_path.relative_to(OUT)) + '): run 46933750622 stopped on an RCON reply assertion before client launch. No screenshot or handoff pass is attributed to it.', '',
           f'All {BASELINE_CAPTURES} retained PNGs retain their exact bytes, actual run and scope, including previous failures and the two limited early primary PvP frames. Relocated paths are indexed in `evidence-index.json`.', '',
           '## Remaining scope', '']
 lines += ['- ' + item for item in index['limitations'] + index['historical_visual_limits']]

@@ -78,6 +78,7 @@ public final class ClientRuntime {
     private static LocalChoice localChoice;
     private record LocalChoice(Preset preset, LegacySongpack.Loaded songpack, String resolved, String status) { }
     private static Preset playbackPreset;
+    private static net.minecraft.client.multiplayer.ClientLevel playbackLevel;
     private static Preset.Rule rule;
     private static MusicVoice voice;
     private static Preset.Choice choice;
@@ -473,6 +474,23 @@ public final class ClientRuntime {
     static void tick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         tick++;
+        // A new client world invalidates the old selection even if the preset
+        // object is unchanged. Minecraft stops the old world's channels during
+        // portal travel; replaying the previous rule before the next poll would
+        // briefly restart the outgoing biome's track in the destination.
+        if (minecraft.level != playbackLevel) {
+            playbackLevel = minecraft.level;
+            invalidatePlaybackSelection();
+        }
+        // Wait for the destination's player, biome chunks and initial time data
+        // before selecting music. Keep menu ownership independent when no world
+        // exists, and keep ordinary same-world boundary debounce unchanged.
+        if (minecraft.level != null && (minecraft.player == null || minecraft.player.level() != minecraft.level
+                || minecraft.screen instanceof net.minecraft.client.gui.screens.ReceivingLevelScreen
+                || !minecraft.level.hasChunkAt(minecraft.player.blockPosition()))) {
+            invalidatePlaybackSelection();
+            return;
+        }
         if (resourcesChanging || minecraft.getOverlay() != null) return;
         if (pending != null) {
             Pending next = pending;
@@ -582,7 +600,11 @@ public final class ClientRuntime {
     }
 
     private static void yieldToOtherMusic() {
-        stopVoice(); // External music already owns playback; stop ambient synchronously.
+        invalidatePlaybackSelection();
+    }
+
+    private static void invalidatePlaybackSelection() {
+        stopVoice();
         // The suspended location is no longer a playable selection. On return,
         // evaluate the current context as a fresh start before any voice can play.
         // Subsequent boundary changes still use the normal debounce/minimum hold.
@@ -651,6 +673,7 @@ public final class ClientRuntime {
         stopVoice();
         GATE.reset();
         playbackPreset = null;
+        playbackLevel = null;
         nextPoll = 0;
         staging = false;
         restoringLocal = localSongpack == null && local.audio() != null;

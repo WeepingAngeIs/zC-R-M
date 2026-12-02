@@ -170,14 +170,14 @@ finally:
     write(OUT / 'runtime-result.json', {
         'success': success, 'error': error, 'source_commit': SOURCE, 'harness_commit': os.environ['GITHUB_SHA'],
         'run_id': os.environ['GITHUB_RUN_ID'], 'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'],
-        'jar_sha256': JAR_SHA, 'jar_bytes': JAR_BYTES, 'rebuilt': False, 'private_recordings_used': False,
+        'jar_sha256': JAR_SHA, 'jar_bytes': JAR_BYTES, 'rebuilt': HANDOFF_FIX, 'private_recordings_used': False,
         'dependencies': fixture.dependencies, 'elapsed_seconds': time.monotonic() - started,
         'scope': 'One native Nether portal round trip with ordinary registered forward movement and default cooldown. Exact packaged client and server; original CC0 audio only.',
         'reused_run': BASELINE_RUN, 'reused_captures': BASELINE_CAPTURES,
         'limitations': ['No disconnect/rejoin case, full Unyielding/FancyMenu pack, or third-party dimensions are exercised.',
                         'Audio observations use OpenAL null output; no human listening or physical speaker test.',
                         'No private soundtrack is copied, decoded, heard or exported.',
-                        'Prior trainer/wild/PvP, defaults/reload and focused test evidence retains its original runs and scope; no completed exercise rerun.'],
+                        'Prior trainer/wild/PvP, defaults/reload and focused test evidence retains its original product and run scope; no beta.4 battle revalidation is claimed and no completed exercise rerun.'],
     })
 if not success:
     raise SystemExit(error or 'Dimension handoff incomplete')
