@@ -1,4 +1,4 @@
-"""Real Cobblemon battle on the existing beta.2 binary; hosted disposable fixtures only."""
+"""Real Cobblemon battle on an audited packaged binary; hosted CC0 fixtures only."""
 import hashlib
 import io
 import json
@@ -22,9 +22,11 @@ OUT = ROOT / 'build/ci/battle'
 GENERATED = ROOT / 'build/generated/battle-fixture'
 SERVER = ROOT / 'run/ci-battle-server'
 CLIENT = ROOT / 'run/ci-battle-client'
-PRODUCT = 'fb86ebd759ea110932e7a0641b84aa5d00a14d11'
+FIX = os.environ.get('CRMP_BATTLE_FIX') == 'true'
+PRODUCT = os.environ['GITHUB_SHA'] if FIX else 'fb86ebd759ea110932e7a0641b84aa5d00a14d11'
 JAR_SHA = 'ff450e9f8a81cb6d1fb080cf37f179e2d3b4b193ce4ff6efe0888cde248b2c04'
-JAR = ROOT / 'build/libs/cobblemon-reactive-music-presets-0.1.0-beta.2.jar'
+JAR_BYTES = 950141
+JAR = ROOT / 'build/libs' / ('cobblemon-reactive-music-presets-0.1.0-beta.3.jar' if FIX else 'cobblemon-reactive-music-presets-0.1.0-beta.2.jar')
 PACK = 'Cobblemon-Unyielding-ReactiveMusic-UwU-v4.zip'
 PASSWORD = 'disposable-battle-fixture-only'
 PINS = [
@@ -239,10 +241,11 @@ def rcon(command):
 def start(name, task, client=False):
     logfile = (OUT / (name + '-process.log')).open('w')
     command = ['gradle', '--no-daemon', '-Dorg.gradle.jvmargs=-Xmx768m',
-               '-PcrmpBattleOnly=true', task, '--stacktrace']
+               '-PcrmpBattleOnly=true', '-PcrmpBattleJar=' + JAR.name, task, '--stacktrace']
     if client:
         command = ['xvfb-run', '-a', '-s', '-screen 0 1024x768x24'] + command
-    environment = dict(os.environ, CRMP_BATTLE_JAR_SHA256=JAR_SHA, CRMP_BATTLE_JAR_SOURCE_COMMIT=PRODUCT)
+    environment = dict(os.environ, CRMP_BATTLE_JAR_SHA256=JAR_SHA, CRMP_BATTLE_JAR_SOURCE_COMMIT=PRODUCT,
+                       CRMP_BATTLE_JAR_BYTES=str(JAR_BYTES))
     child = subprocess.Popen(command, stdout=logfile, stderr=subprocess.STDOUT, start_new_session=True, env=environment)
     processes.append((name, child, logfile))
     return child
@@ -282,13 +285,21 @@ def set_biome(biome):
 
 
 try:
-    if not JAR.exists() or JAR.stat().st_size != 950141 or digest(JAR) != JAR_SHA:
-        raise RuntimeError('Exact unchanged beta.2 JAR is missing')
+    if FIX:
+        audit = json.loads((ROOT / 'build/ci/archive-audit.json').read_text())
+        if not isinstance(audit, list) or len(audit) != 1 or audit[0].get('source_commit') != PRODUCT or audit[0].get('file') != str(JAR.relative_to(ROOT)):
+            raise RuntimeError('New candidate has no matching build/rights audit')
+        JAR_SHA = audit[0]['sha256']
+        JAR_BYTES = audit[0]['bytes']
+        if not re.fullmatch('[0-9a-f]{64}', JAR_SHA) or JAR_BYTES <= 0:
+            raise RuntimeError('Invalid candidate artifact identity')
+    if not JAR.exists() or JAR.stat().st_size != JAR_BYTES or digest(JAR) != JAR_SHA:
+        raise RuntimeError('Exact audited candidate JAR is missing or modified')
     deps = [official_dependency(pin) for pin in PINS]
     playlist, override = audio_fixtures(deps[0])
     setup_files(deps, playlist, override)
     with (OUT / 'probe-compile.log').open('w') as log:
-        subprocess.run(['gradle', '--no-daemon', '-Dorg.gradle.jvmargs=-Xmx2G', '-PcrmpBattleOnly=true',
+        subprocess.run(['gradle', '--no-daemon', '-Dorg.gradle.jvmargs=-Xmx2G', '-PcrmpBattleOnly=true', '-PcrmpBattleJar=' + JAR.name,
                         'compilePackagedProbeJava', 'processPackagedProbeResources', 'verifyBattleProbeIsolation', '--stacktrace'],
                        stdout=log, stderr=subprocess.STDOUT, check=True, timeout=900)
     server = start('server', 'runCiBattleServer')
@@ -374,11 +385,13 @@ finally:
         'harness_commit': os.environ.get('GITHUB_SHA'), 'run_id': os.environ.get('GITHUB_RUN_ID'),
         'run_attempt': os.environ.get('GITHUB_RUN_ATTEMPT'), 'packaged_jar_file': JAR.name,
         'packaged_jar_sha256': JAR_SHA, 'private_recordings_used': False, 'dependencies': dependencies,
+        'packaged_jar_bytes': JAR_BYTES,
         'minecraft': '1.21.1', 'neoforge': '21.1.249', 'java': '21', 'hosted': True,
         'elapsed_seconds': time.monotonic() - started,
-        'runtime_source': 'Exact previously built production CRMP JAR on both sides; separate source-only CI observer/driver',
+        'runtime_source': 'Exact audited production CRMP JAR on both sides; separate source-only CI observer/driver',
         'audio_device': 'OpenAL null output; real decoded sources and channel state, no human listening',
-        'previous_evidence_reused': {'run_id': '46736208923', 'unit_tests': 78, 'original_screenshots': 26},
+        'previous_evidence_reused': {'run_id': '46809511208' if FIX else '46736208923', 'unit_tests': 78, 'original_screenshots': 34 if FIX else 26},
+        'regression_contract': 'First post-battle ambient source must be the current nighttime-beach track; zero stale source events or playing-channel samples.',
         'limitations': [
             'No private recordings copied, decoded, heard or included. Exact source mapping metadata uses short original CC0 fixtures.',
             'No full Unyielding pack, FancyMenu/custom battle-songpack, Windows/audio-device or human-listening verification.',

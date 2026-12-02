@@ -23,8 +23,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 public final class BattleServerSmoke {
     private static final boolean ENABLED = Boolean.getBoolean("crmp.battleServerSmoke");
     private static final Path OUT = Path.of("../../build/ci/battle").toAbsolutePath().normalize();
-    private static final String HASH = "ff450e9f8a81cb6d1fb080cf37f179e2d3b4b193ce4ff6efe0888cde248b2c04";
-    private static final String PRODUCT = "fb86ebd759ea110932e7a0641b84aa5d00a14d11";
+    private static final String HASH = System.getenv("CRMP_BATTLE_JAR_SHA256");
+    private static final String PRODUCT = System.getenv("CRMP_BATTLE_JAR_SOURCE_COMMIT");
     private static final ArrayList<Double> TICKS = new ArrayList<>();
     private static Object observedBattle;
     private static boolean seenEnd, failed;
@@ -34,6 +34,8 @@ public final class BattleServerSmoke {
         if (!ENABLED) return;
         try {
             require("true".equals(System.getenv("GITHUB_ACTIONS")), "Hosted-only observer");
+            require(HASH != null && HASH.matches("[0-9a-f]{64}") && PRODUCT != null && PRODUCT.matches("[0-9a-f]{40}"),
+                    "Missing audited packaged-JAR identity");
             Path jar = ModList.get().getModFileById("crmp").getFile().getFilePath();
             require(Files.isRegularFile(jar), "Server CRMP did not load a packaged JAR");
             String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(jar)));

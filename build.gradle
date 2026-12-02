@@ -102,9 +102,9 @@ dependencies {
     ciLateClientAdditionalRuntimeClasspath 'javazoom:jlayer:1.0.1'
     jlayerSources 'javazoom:jlayer:1.0.1:sources'
     if (project.findProperty('crmpBattleOnly') == 'true') {
-        // The continuation compiles only its separate observer/driver against the
-        // already-tested binary. No production compile, build or audio regeneration.
-        packagedProbeCompileOnly files('build/libs/cobblemon-reactive-music-presets-0.1.0-beta.2.jar')
+        // Compile the separate observer/driver against the audited candidate.
+        // This runtime phase never rebuilds production or regenerates its audio.
+        packagedProbeCompileOnly files('build/libs/' + (project.findProperty('crmpBattleJar') ?: 'cobblemon-reactive-music-presets-0.1.0-beta.2.jar'))
     } else {
         packagedProbeCompileOnly sourceSets.main.output
     }

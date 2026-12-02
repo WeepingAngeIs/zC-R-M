@@ -5,6 +5,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import struct
+import xml.etree.ElementTree as ET
 
 if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('CRMP_BATTLE_ONLY') != 'true':
     raise SystemExit('Battle evidence indexing is restricted to the explicit free hosted workflow path.')
@@ -13,10 +14,13 @@ ROOT = Path.cwd()
 OUT = ROOT / 'build/ci'
 BATTLE = OUT / 'battle'
 OUT.mkdir(parents=True, exist_ok=True)
-SOURCE = 'fb86ebd759ea110932e7a0641b84aa5d00a14d11'
-JAR_NAME = 'cobblemon-reactive-music-presets-0.1.0-beta.2.jar'
+FIX = os.environ.get('CRMP_BATTLE_FIX') == 'true'
+SOURCE = os.environ['GITHUB_SHA'] if FIX else 'fb86ebd759ea110932e7a0641b84aa5d00a14d11'
+JAR_NAME = 'cobblemon-reactive-music-presets-0.1.0-beta.3.jar' if FIX else 'cobblemon-reactive-music-presets-0.1.0-beta.2.jar'
 JAR_SHA256 = 'ff450e9f8a81cb6d1fb080cf37f179e2d3b4b193ce4ff6efe0888cde248b2c04'
 JAR_BYTES = 950141
+BASELINE_RUN = '46809511208' if FIX else '46736208923'
+BASELINE_SHOTS = 34 if FIX else 26
 COMMIT = os.environ['GITHUB_SHA']
 RUN = os.environ['GITHUB_RUN_ID']
 ATTEMPT = os.environ['GITHUB_RUN_ATTEMPT']
@@ -68,17 +72,27 @@ def verify_png(path, shot):
         raise ValueError('Original capture checksum differs from its checkpoint')
 
 
-reused = read_json(OUT / 'reused-beta2.json', {})
+reused = read_json(OUT / ('reused-battle.json' if FIX else 'reused-beta2.json'), {})
 summary = read_json(BATTLE / 'runtime-result.json', {'success': False})
 finished = read_json(BATTLE / 'battle-finished.json', {})
 sound = read_json(BATTLE / 'sound-observations.json', {})
 if not reused.get('success') or reused.get('jar_sha256') != JAR_SHA256:
     problems.append('No verified pinned beta.2 reuse record is available.')
+if FIX:
+    audit = read_json(OUT / 'archive-audit.json', [])
+    JAR_SHA256 = None
+    JAR_BYTES = 0
+    if (isinstance(audit, list) and len(audit) == 1 and audit[0].get('source_commit') == SOURCE
+            and audit[0].get('file') == 'build/libs/' + JAR_NAME):
+        JAR_SHA256 = audit[0].get('sha256')
+        JAR_BYTES = audit[0].get('bytes', 0)
+    else:
+        problems.append('New candidate has no matching archive audit for this build.')
 jar = ROOT / 'build/libs' / JAR_NAME
 jar_verified = False
 try:
     if jar.stat().st_size != JAR_BYTES or file_digest(jar) != JAR_SHA256:
-        raise ValueError('The current deliverable differs from the exact tested beta.2 JAR')
+        raise ValueError('The current deliverable differs from the exact audited candidate JAR')
     jar_verified = True
 except (OSError, ValueError) as error:
     problems.append(str(error))
@@ -122,7 +136,7 @@ for name in checkpoint_names:
             packaged = record.get('packagedRuntime', {})
             if (packaged.get('jarSha256') != JAR_SHA256 or packaged.get('productCommit') != SOURCE
                     or packaged.get('harnessCommit') != COMMIT):
-                raise ValueError('New capture does not identify the exact packaged beta.2 JAR')
+                raise ValueError('New capture does not identify the exact packaged candidate JAR')
             entry.update(status='captured', reason=None, screenshot=shot,
                          screenshot_path=expected_path, source_commit=SOURCE, harness_commit=COMMIT,
                          run_id=RUN, run_attempt=ATTEMPT, run_url=RUN_URL,
@@ -148,6 +162,56 @@ if summary.get('success') is True:
         problems.append('The successful battle scenario has no sound-observation results.')
     if missing:
         problems.append('Successful battle/runtime evidence is missing required captures: ' + ', '.join(missing))
+
+regression_verified = not FIX
+focused_tests = 0
+if FIX:
+    failures = errors = skipped = 0
+    for path in sorted((ROOT / 'build/test-results/test').glob('TEST-*.xml')):
+        try:
+            suite = ET.parse(path).getroot()
+            focused_tests += int(suite.get('tests', '0'))
+            failures += int(suite.get('failures', '0'))
+            errors += int(suite.get('errors', '0'))
+            skipped += int(suite.get('skipped', '0'))
+        except (ET.ParseError, OSError, ValueError) as error:
+            problems.append('Cannot read focused regression results: ' + str(error))
+    if focused_tests != 5 or failures or errors or skipped:
+        problems.append('Focused interruption/boundary tests did not pass all five cases.')
+    if summary.get('success') is True:
+        battle_events = [event for event in sound.get('events', []) if event.get('role') == 'battle'
+                         and event.get('kind') == 'PlayStreamingSourceEvent']
+        battle_ticks = [sample['tick'] for sample in sound.get('samples', [])
+                        if any(item.get('role') == 'battle' for item in sample.get('playing', []))]
+        if not battle_events or not battle_ticks:
+            problems.append('The regression evidence has no actual battle source/channel observations.')
+        else:
+            last_battle = max(battle_ticks)
+            returning = [event for event in sound.get('events', []) if event.get('role') == 'ambient'
+                         and event.get('kind') == 'PlayStreamingSourceEvent' and event.get('battleSourceEventsObserved', 0) > 0]
+            stale_sources = [event for event in returning if event.get('sound') != 'crmp_local:plains_night']
+            stale_samples = [sample for sample in sound.get('samples', []) if sample.get('battleSourceEventsObserved', 0) > 0
+                             and any(item.get('role') == 'ambient' and item.get('sound') != 'crmp_local:plains_night'
+                                     for item in sample.get('playing', []))]
+            regression_verified = (bool(returning) and not stale_sources and not stale_samples
+                and sound.get('staleAmbientSourceEvents') == 0 and sound.get('staleAmbientPlayingSamples') == 0
+                and sound.get('firstPostBattleSound') == 'crmp_local:plains_night'
+                and sound.get('overlapSamples') == 0 and sound.get('vanillaPlayingSamples') == 0)
+            if not regression_verified:
+                problems.append('Independent source/channel review detected a stale return or missing strict regression coverage.')
+            report = {
+                'success': regression_verified, 'source_commit': SOURCE, 'harness_commit': COMMIT, 'run_id': RUN,
+                'jar_sha256': JAR_SHA256, 'first_returning_sound': returning[0]['sound'] if returning else None,
+                'first_returning_source_tick': returning[0]['tick'] if returning else None,
+                'last_battle_playing_tick': last_battle,
+                'gap_ticks': returning[0]['tick'] - last_battle if returning else None,
+                'stale_ambient_source_events': len(stale_sources), 'stale_ambient_playing_samples': len(stale_samples),
+                'overlap_samples': sound.get('overlapSamples'), 'channel_samples': sound.get('channelSamples'),
+                'previous_regression': read_json(OUT / 'baseline-regression.json', {}),
+                'screenshot': None,
+                'scope': 'Independent review of actual hosted source events and channel samples; no screenshot or human listening proves this assertion.',
+            }
+            (BATTLE / 'return-regression.json').write_text(json.dumps(report, indent=2) + '\n')
 
 # The workflow uploads only these evidence/report trees and the pinned product
 # JAR. Generated fixture packs, dependency JARs, worlds and player state remain
@@ -182,9 +246,11 @@ if os.environ.get('GITHUB_OUTPUT'):
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
         output.write('upload_safe=' + ('false' if privacy_problems else 'true') + '\n')
 
+preserved_directory = reused.get('preserved_directory', 'build/ci/reused-beta2-46736208923')
 headless = [
-    {'scenario': 'Exact production JAR, unchanged production sources, and preserved evidence integrity',
-     'evidence': ['build/ci/reused-beta2.json', 'build/ci/battle/runtime-result.json'],
+    {'scenario': 'Exact production JAR and preserved evidence integrity',
+     'evidence': ['build/ci/' + ('reused-battle.json' if FIX else 'reused-beta2.json'),
+                  'build/ci/battle/runtime-result.json'] + (['build/ci/archive-audit.json'] if FIX else []),
      'reason': 'File hashes, source comparisons and loaded-mod assertions have no graphical output.'},
     {'scenario': 'Real battle lifecycle, audio ownership, vanilla suppression, and ambient return',
      'evidence': ['build/ci/battle/sound-observations.json', 'build/ci/battle/battle-ended.json',
@@ -194,10 +260,20 @@ headless = [
      'evidence': ['build/ci/battle/runtime-result.json', 'build/ci/battle/'],
      'reason': 'The dedicated server has no graphical screen. Its logs and server results are independent of client PNGs.'},
     {'scenario': 'Preserved 78 unit tests and prior dedicated-server/playlist checks',
-     'evidence': [reused.get('preserved_directory', 'build/ci/reused-beta2-46736208923') + '/build/ci/EVIDENCE.md'],
-     'reason': 'Completed prior checks were reused without rerunning them; their original run/source labels remain unchanged.',
+     'evidence': [preserved_directory + '/build/ci/EVIDENCE.md'],
+     'reason': 'Historical beta.2 results were retained without rerunning them. They are not results for the new candidate; their original run/source labels remain unchanged.',
      'reused_from_prior_run': True},
 ]
+if FIX:
+    headless += [
+        {'scenario': 'Five focused interruption and boundary tests on this candidate',
+         'evidence': ['build/test-results/test/', 'build/reports/tests/test/'],
+         'reason': 'JUnit results have no graphical screen; unrelated previously completed tests were not repeated.'},
+        {'scenario': 'Strict current-context return and zero stale source or playing channel',
+         'evidence': ['build/ci/battle/return-regression.json', 'build/ci/battle/sound-observations.json',
+                      'build/ci/baseline-regression.json'],
+         'reason': 'Actual source events and OpenAL channel observations prove this regression check; the prior failure is derived from the retained beta.2 trace, with no rerun.'},
+    ]
 for check in headless:
     check.update(screenshot=None, status='no screenshot')
     if not check.get('reused_from_prior_run'):
@@ -207,8 +283,10 @@ index = {
     'artifact_name': ARTIFACT_NAME, 'source_commit': SOURCE, 'harness_commit': COMMIT,
     'run_id': RUN, 'run_attempt': ATTEMPT, 'run_url': RUN_URL,
     'tested_jar': {'file': 'build/libs/' + JAR_NAME, 'sha256': JAR_SHA256, 'bytes': JAR_BYTES,
-                   'source_commit': SOURCE, 'rebuilt_in_this_run': False},
-    'runtime_success': summary.get('success') is True and finished.get('success') is True,
+                   'source_commit': SOURCE, 'rebuilt_in_this_run': FIX},
+    'runtime_success': summary.get('success') is True and finished.get('success') is True and regression_verified,
+    'return_regression_verified': regression_verified if FIX else None,
+    'focused_tests_passed': focused_tests if FIX and focused_tests == 5 and not (failures or errors or skipped) else None,
     'runtime_result': 'build/ci/battle/runtime-result.json',
     'screenshots_complete': not missing and not problems,
     'new_capture_count': sum(entry['status'] == 'captured' and not entry['reused_from_prior_run'] for entry in captures),
@@ -220,9 +298,10 @@ index = {
     'upload_scope_safe': not privacy_problems,
     'problems': problems,
     'scope': [
-        'Production beta.2 is the unchanged previously delivered JAR; only the hosted test harness changed.',
+        ('Production beta.3 was built and audited in this free hosted run. The only production behavior change discards suspended ambient selection when external music takes ownership.'
+         if FIX else 'Production beta.2 is the unchanged previously delivered JAR; only the hosted test harness changed.'),
         'New screenshots are original full Minecraft framebuffers from this real Cobblemon client run. Older captures retain their original runs, commits and checksums.',
-        'The prior 26 captures, 78 passing unit tests and completed regression/playlist checks were preserved rather than rerun.',
+        f'The prior {BASELINE_SHOTS} captures, 78 passing unit tests and completed regression/playlist checks were preserved as historical beta.2 evidence. They were not rerun or relabeled as new-candidate passes.',
         'Exact Unyielding rule data is distinct from audio: hosted MP3/Ogg fixtures are newly synthesized short test tones without private recordings.',
         'No hearing, decoding or playback claim for Anya\'s actual local recordings follows from fixture results.',
         'OpenAL null audio driver: there was no human listening or physical speaker/microphone check.',
@@ -233,13 +312,15 @@ index = {
 }
 (OUT / 'evidence-index.json').write_text(json.dumps(index, indent=2) + '\n')
 
-lines = ['# CRMP beta.2 real Cobblemon battle evidence', '',
+version = 'beta.3' if FIX else 'beta.2'
+lines = [f'# CRMP {version} real Cobblemon battle evidence', '',
          f'- Artifact: `{ARTIFACT_NAME}`', f'- Run: [{RUN}, attempt {ATTEMPT}]({RUN_URL})',
          f'- Tested product commit: `{SOURCE}`', f'- Test-harness commit: `{COMMIT}`',
          f'- Exact JAR: `{JAR_NAME}` ({JAR_BYTES} bytes)', f'- JAR SHA-256: `{JAR_SHA256}`',
          f'- Battle runtime completed: `{index["runtime_success"]}`',
          f'- Required original captures complete: `{index["screenshots_complete"]}`', '',
-         'The exact previously delivered JAR was reused. No product rebuild, local launch, private recording or full-pack claim is implied.', '',
+         ('The new beta.3 candidate was built on the free hosted runner and loaded as the exact packaged JAR in both client and server. Five focused tests accompany the real battle regression; prior beta.2 evidence remains historical.'
+          if FIX else 'The exact previously delivered JAR was reused. No product rebuild, local launch, private recording or full-pack claim is implied.'), '',
          '## New real-client captures', '',
          '| Scenario | Original PNG | Paired runtime result | Actual run |', '|---|---|---|---|']
 for entry in captures:
@@ -252,9 +333,9 @@ for entry in captures:
     lines.append(f'| {name} | {shot} | {result} | {origin} |')
 lines += ['', 'The PNGs establish visual context and actual UI. Use the JSON observations and logs for battle state, music ownership and no-overlap assertions.',
           '', '## Preserved completed evidence', '',
-          '- Prior green artifact: `crmp-evidence-46736208923-1` (ID `15535283061`).',
-          '- The old evidence is byte-for-byte unchanged under `reused-beta2-46736208923/`. Original JSON paths remain relative to that original archive; this index records their new locations.',
-          '- [Original complete evidence index](reused-beta2-46736208923/build/ci/EVIDENCE.md)', '',
+          f'- Prior artifact: `crmp-evidence-{BASELINE_RUN}-1` (ID `{reused.get("artifact_id")}`).' + (' Its workflow completed, but the beta.2 trace also preserves the now-confirmed stale-return defect.' if FIX else ''),
+          f'- The old evidence is byte-for-byte unchanged under `{preserved_directory.removeprefix("build/ci/")}/`. Original JSON paths remain relative to that original archive; this index records their new locations.',
+          f'- [Original complete evidence index]({preserved_directory.removeprefix("build/ci/")}/build/ci/EVIDENCE.md)', '',
           '| Original checkpoint | Preserved PNG | Original capture run |', '|---|---|---|']
 for entry in captures:
     if not entry['reused_from_prior_run']:
@@ -273,9 +354,9 @@ if problems:
 (OUT / 'EVIDENCE.md').write_text('\n'.join(lines) + '\n')
 if os.environ.get('GITHUB_STEP_SUMMARY'):
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
-        output.write(f'\n## Exact beta.2 battle evidence\n\nArtifact: `{ARTIFACT_NAME}`. '
+        output.write(f'\n## Exact {version} battle evidence\n\nArtifact: `{ARTIFACT_NAME}`. '
                      f'New original captures: {index["new_capture_count"]}/{len(REQUIRED)}; '
-                     f'preserved originals: {index["reused_capture_count"]}/26. '
+                     f'preserved originals: {index["reused_capture_count"]}/{BASELINE_SHOTS}. '
                      f'Battle completed: `{index["runtime_success"]}`. '
                      'See `build/ci/EVIDENCE.md` for per-capture provenance and nonvisual checks.\n')
 if problems:

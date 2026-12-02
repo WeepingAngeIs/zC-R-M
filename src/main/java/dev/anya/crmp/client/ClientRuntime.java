@@ -499,7 +499,7 @@ public final class ClientRuntime {
         }
         boolean otherMusic = checkOtherMusic(preset);
         if (otherMusic) {
-            stopVoice(); // Battle music has already started; stop ambient immediately to avoid audible overlap.
+            yieldToOtherMusic();
             return;
         }
         if (tick >= nextPoll) {
@@ -581,6 +581,17 @@ public final class ClientRuntime {
         fadeOut = false;
     }
 
+    private static void yieldToOtherMusic() {
+        stopVoice(); // External music already owns playback; stop ambient synchronously.
+        // The suspended location is no longer a playable selection. On return,
+        // evaluate the current context as a fresh start before any voice can play.
+        // Subsequent boundary changes still use the normal debounce/minimum hold.
+        rule = null;
+        choice = null;
+        GATE.reset();
+        nextPoll = 0;
+    }
+
     private static MusicContext capture(Preset preset) {
         var minecraft = Minecraft.getInstance();
         var level = minecraft.level;
@@ -618,7 +629,7 @@ public final class ClientRuntime {
                 EXTERNAL.remove(oldest);
             }
             EXTERNAL.put(sound, tick);
-            stopVoice();
+            yieldToOtherMusic();
         }
     }
 

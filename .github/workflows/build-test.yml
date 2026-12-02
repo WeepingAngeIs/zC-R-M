@@ -18,13 +18,14 @@ jobs:
       LIBGL_ALWAYS_SOFTWARE: 'true'
       ALSOFT_DRIVERS: 'null'
       CRMP_RESUME_PLAYLIST: ${{ contains(github.event.head_commit.message, '[resume-playlist]') && 'true' || 'false' }}
-      CRMP_BATTLE_ONLY: ${{ contains(github.event.head_commit.message, '[battle-only]') && 'true' || 'false' }}
+      CRMP_BATTLE_ONLY: ${{ (contains(github.event.head_commit.message, '[battle-only]') || contains(github.event.head_commit.message, '[battle-fix]')) && 'true' || 'false' }}
+      CRMP_BATTLE_FIX: ${{ contains(github.event.head_commit.message, '[battle-fix]') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Reuse latest green beta.2 artifact for real battle verification
-        if: env.CRMP_BATTLE_ONLY == 'true'
+        if: env.CRMP_BATTLE_ONLY == 'true' && env.CRMP_BATTLE_FIX != 'true'
         uses: actions/download-artifact@v4
         with:
           artifact-ids: '15535283061'
@@ -33,8 +34,20 @@ jobs:
           path: build/reuse/beta2
           merge-multiple: true
       - name: Verify unchanged beta.2 binary and retain prior green evidence
-        if: env.CRMP_BATTLE_ONLY == 'true'
+        if: env.CRMP_BATTLE_ONLY == 'true' && env.CRMP_BATTLE_FIX != 'true'
         run: python3 scripts/prepare_battle_resume.py
+      - name: Reuse the completed real-battle trace and original captures
+        if: env.CRMP_BATTLE_FIX == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15569912760'
+          run-id: '46809511208'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build/reuse/battle-baseline
+          merge-multiple: true
+      - name: Retain the known replay regression and all previous evidence
+        if: env.CRMP_BATTLE_FIX == 'true'
+        run: python3 scripts/prepare_battle_fix.py
       - name: Reuse pinned completed build and regression evidence
         if: env.CRMP_RESUME_PLAYLIST == 'true'
         uses: actions/download-artifact@v4
@@ -66,13 +79,19 @@ jobs:
       - name: Build and unit tests
         if: env.CRMP_RESUME_PLAYLIST != 'true' && env.CRMP_BATTLE_ONLY != 'true'
         run: gradle --no-daemon build inspectPcmOwnership --stacktrace
+      - name: Build beta.3 and test interruption and boundary semantics
+        if: env.CRMP_BATTLE_FIX == 'true'
+        run: gradle --no-daemon jar test --tests dev.anya.crmp.client.TransitionGateTest --stacktrace
+      - name: Audit the newly built exact candidate
+        if: always() && env.CRMP_BATTLE_FIX == 'true'
+        run: python3 scripts/audit_jar.py
       - name: Dedicated server and client smoke
         if: env.CRMP_RESUME_PLAYLIST != 'true' && env.CRMP_BATTLE_ONLY != 'true'
         run: python3 scripts/hosted_smoke.py
       - name: Local songpack defaults and player selection smoke
         if: env.CRMP_BATTLE_ONLY != 'true'
         run: python3 scripts/playlist_smoke.py
-      - name: Actual Cobblemon battle and ambient return on packaged beta.2
+      - name: Actual Cobblemon battle and ambient return on the exact packaged JAR
         if: env.CRMP_BATTLE_ONLY == 'true'
         run: python3 scripts/battle_smoke.py
       - name: Archive audit

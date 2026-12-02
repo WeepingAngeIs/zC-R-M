@@ -54,8 +54,8 @@ import org.lwjgl.openal.AL10;
 public final class BattleSmoke {
     private static final boolean ENABLED = Boolean.getBoolean("crmp.battleSmoke");
     private static final Path OUT = Path.of("../../build/ci/battle").toAbsolutePath().normalize();
-    private static final String EXPECTED_JAR = "ff450e9f8a81cb6d1fb080cf37f179e2d3b4b193ce4ff6efe0888cde248b2c04";
-    private static final String PRODUCT_COMMIT = "fb86ebd759ea110932e7a0641b84aa5d00a14d11";
+    private static final String EXPECTED_JAR = System.getenv("CRMP_BATTLE_JAR_SHA256");
+    private static final String PRODUCT_COMMIT = System.getenv("CRMP_BATTLE_JAR_SOURCE_COMMIT");
     private static final String CLIENT = "com.cobblemon.mod.common.client.CobblemonClient";
     private static final String MUSIC = "com.cobblemon.mod.common.client.sound.BattleMusicController";
     private static final String BATTLE_GUI = "com.cobblemon.mod.common.client.gui.battle.BattleGUI";
@@ -84,6 +84,9 @@ public final class BattleSmoke {
     private static volatile Executor soundExecutor;
     private static volatile int actualBattleSourceEvents, menuPlayingSamples, ambientPlayingSamples, battlePlayingSamples;
     private static volatile int overlapSamples, vanillaPlayingSamples;
+    private static volatile int staleAmbientSourceEvents, staleAmbientPlayingSamples, postBattleAmbientSourceEvents;
+    private static volatile int firstPostBattleSourceTick = -1, lastBattlePlayingTick = -1;
+    private static volatile String firstPostBattleSound = "";
     private static volatile Map<String, Object> latestAudioSample = Map.of();
     private static Field channelSource;
 
@@ -121,12 +124,24 @@ public final class BattleSmoke {
             Map<String, Object> record = soundDescription(sound);
             record.put("kind", event.getClass().getSimpleName());
             record.put("tick", ticks); record.put("phase", phase);
+            record.put("battleSourceEventsObserved", actualBattleSourceEvents);
             record.put("resolvedSound", sound.getSound().getLocation().toString());
             SOUND_EVENTS.add(record);
             if (role(sound).equals("battle")) {
                 actualBattleSourceEvents++;
                 if (!sound.getSound().getLocation().getNamespace().equals("crmp_ci"))
                     throw new IllegalStateException("Battle audio did not resolve to the original CC0 fixture");
+            }
+            if (actualBattleSourceEvents > 0 && role(sound).equals("ambient")) {
+                postBattleAmbientSourceEvents++;
+                if (firstPostBattleSound.isEmpty()) {
+                    firstPostBattleSound = sound.getLocation().toString();
+                    firstPostBattleSourceTick = ticks;
+                }
+                if (!sound.getLocation().toString().equals("crmp_local:plains_night")) {
+                    staleAmbientSourceEvents++;
+                    throw new IllegalStateException("Stale ambient source replayed after battle: " + sound.getLocation());
+                }
             }
             sampleChannels("source-start");
         } catch (Throwable error) {
@@ -147,6 +162,8 @@ public final class BattleSmoke {
             require(AUDIO_FAILURE.get() == null, "Audio observer failed: " + AUDIO_FAILURE.get());
             require(overlapSamples == 0, "Actual OpenAL music channels overlapped");
             require(vanillaPlayingSamples == 0, "Vanilla music reached a playing channel");
+            require(staleAmbientSourceEvents == 0 && staleAmbientPlayingSamples == 0,
+                    "Previous ambient track replayed after the real battle started");
             for (SoundInstance attempted : VANILLA_INSTANCES)
                 require(!mc.getSoundManager().isActive(attempted), "A vanilla negative-control sound became active");
             requestAudioSample();
@@ -282,11 +299,14 @@ public final class BattleSmoke {
                     else stableTicks = 0;
                     if (stableTicks >= 20) {
                         require(nightBeach(), "Return fixture no longer contains actual nighttime beach");
+                        require("crmp_local:plains_night".equals(firstPostBattleSound),
+                                "The first returning ambient source was not the current nighttime selection");
                         mark("battle-ambient-return", "Source-ordered nighttime beach ambient resumes after real victory and battle fade",
                                 Map.of("actualTrack", "plains_night", "oldBattleMusicInactive", true,
                                         "ticksAfterBattleEnd", ticks - battleEndTick,
-                                        "settledCurrentContextTrack", "plains_night",
-                                        "transitionScope", "Return observed after the preset's documented settle/fade interval; full sound events retain any transition starts"));
+                                        "firstReturningSound", firstPostBattleSound,
+                                        "noStaleAmbientSourceOrPlayingSamples", true,
+                                        "sourceGapAfterBattlePlayingTicks", firstPostBattleSourceTick - lastBattlePlayingTick));
                         vanillaProbe("ambient-after-battle", true);
                         next(14);
                     }
@@ -499,14 +519,21 @@ public final class BattleSmoke {
         }
         Map<String, Object> sample = new LinkedHashMap<>();
         sample.put("tick", ticks); sample.put("phase", phase); sample.put("cause", cause);
+        sample.put("battleSourceEventsObserved", actualBattleSourceEvents);
         sample.put("playing", playing); sample.put("paused", paused);
         sample.put("thread", Thread.currentThread().getName());
         if (playing.size() > 1) overlapSamples++;
         for (var item : playing) {
             switch (String.valueOf(item.get("role"))) {
                 case "menu" -> menuPlayingSamples++;
-                case "ambient" -> ambientPlayingSamples++;
-                case "battle" -> battlePlayingSamples++;
+                case "ambient" -> {
+                    ambientPlayingSamples++;
+                    if (actualBattleSourceEvents > 0 && !"crmp_local:plains_night".equals(item.get("sound"))) {
+                        staleAmbientPlayingSamples++;
+                        AUDIO_FAILURE.compareAndSet(null, "Stale ambient channel played after battle: " + item.get("sound"));
+                    }
+                }
+                case "battle" -> { battlePlayingSamples++; lastBattlePlayingTick = ticks; }
                 case "vanilla" -> vanillaPlayingSamples++;
             }
         }
@@ -528,6 +555,12 @@ public final class BattleSmoke {
         result.put("vanillaPlayingSamples", vanillaPlayingSamples);
         result.put("menuPlayingSamples", menuPlayingSamples); result.put("ambientPlayingSamples", ambientPlayingSamples);
         result.put("battlePlayingSamples", battlePlayingSamples);
+        result.put("staleAmbientSourceEvents", staleAmbientSourceEvents);
+        result.put("staleAmbientPlayingSamples", staleAmbientPlayingSamples);
+        result.put("postBattleAmbientSourceEvents", postBattleAmbientSourceEvents);
+        result.put("firstPostBattleSound", firstPostBattleSound);
+        result.put("firstPostBattleSourceTick", firstPostBattleSourceTick);
+        result.put("lastBattlePlayingTick", lastBattlePlayingTick);
         result.put("latestChannelSample", latestAudioSample); result.put("vanillaNegativeControls", VANILLA_TESTS);
         result.put("observer", "NeoForge source-start events plus AL_SOURCE_STATE/AL_GAIN sampled on Minecraft audio executor");
         result.put("scope", "Engine/channel evidence with OpenAL null driver; no microphone or human listening test");
@@ -536,6 +569,8 @@ public final class BattleSmoke {
     }
 
     private static void verifyPackagedRuntime() throws Exception {
+        require(EXPECTED_JAR != null && EXPECTED_JAR.matches("[0-9a-f]{64}")
+                && PRODUCT_COMMIT != null && PRODUCT_COMMIT.matches("[0-9a-f]{40}"), "Missing audited packaged-JAR identity");
         require(Runtime.version().feature() == 21, "Wrong Java baseline");
         require(version("minecraft").equals("1.21.1") && version("neoforge").equals("21.1.249"), "Wrong Minecraft/NeoForge baseline");
         String cobblemon = version("cobblemon");
@@ -544,7 +579,8 @@ public final class BattleSmoke {
         Path jar = ModList.get().getModFileById("crmp").getFile().getFilePath().toAbsolutePath().normalize();
         require(Files.isRegularFile(jar) && jar.getFileName().toString().endsWith(".jar"), "CRMP loaded development classes instead of the packaged JAR");
         String hash = digest(jar);
-        require(EXPECTED_JAR.equals(hash) && Files.size(jar) == 950141, "Loaded CRMP is not the exact beta.2 deliverable");
+        require(EXPECTED_JAR.equals(hash) && Files.size(jar) == Long.parseLong(System.getenv("CRMP_BATTLE_JAR_BYTES")),
+                "Loaded CRMP is not the exact audited candidate");
         try (var archive = new JarInputStream(Files.newInputStream(jar))) {
             require(archive.getManifest() != null && PRODUCT_COMMIT.equals(archive.getManifest().getMainAttributes().getValue("Build-Commit")),
                     "Packaged product source commit differs");
@@ -590,7 +626,7 @@ public final class BattleSmoke {
         result.put("packagedRuntime", packagedRuntime); result.put("battleId", battleId);
         result.put("battleState", battleState()); result.put("audioObservation", audioSummary());
         result.put("fixtureAudio", "Original hosted CC0 short MP3/Ogg tones; no Anya recordings");
-        result.put("runtimeSource", "Exact beta.2 and exact Cobblemon JARs with a separate observer/input probe");
+        result.put("runtimeSource", "Exact audited production and Cobblemon JARs with a separate observer/input probe");
         result.put("privateRecordingsUsed", false);
         if (scenario != null) result.put("screenshot", capture(name, scenario));
         Files.writeString(OUT.resolve(name + ".json"), new GsonBuilder().setPrettyPrinting().create().toJson(result) + "\n");
@@ -618,6 +654,8 @@ public final class BattleSmoke {
         require(menuPlayingSamples > 0 && ambientPlayingSamples > 0 && overlapSamples == 0 && vanillaPlayingSamples == 0,
                 "Audio exclusivity coverage failed");
         require(VANILLA_TESTS.size() == 4, "Missing vanilla negative-control scenarios");
+        require(postBattleAmbientSourceEvents > 0 && "crmp_local:plains_night".equals(firstPostBattleSound)
+                && staleAmbientSourceEvents == 0 && staleAmbientPlayingSamples == 0, "Stale ambient regression was not eliminated");
         writeSoundEvidence();
         mark("battle-finished", null, Map.of("success", true, "actualPlayerBattleCompleted", true,
                 "battleDurationObservedTicks", battleEndTick - battleStartTick,

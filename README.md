@@ -1,6 +1,6 @@
 # Cobblemon Reactive Music Presets
 
-A standalone **Minecraft 1.21.1 / NeoForge 21.1.249 / Java 21** client/server music mod. Test version **0.1.0-beta.2**.
+A standalone **Minecraft 1.21.1 / NeoForge 21.1.249 / Java 21** client/server music mod. Test candidate **0.1.0-beta.3**.
 
 ## Unyielding's local playlist is automatic
 
@@ -31,6 +31,8 @@ Open **Mods → Cobblemon Reactive Music Presets → Config**, or run `/crmpclie
 An untouched beta.1 `client.json` migrates to Automatic by comparing its entire canonical preset with a frozen beta.1 fingerprint. Any field edit is retained as Custom. Existing saved selections always win. Invalid selection/config files are reported and retained; import failure never rewrites the source or replaces the saved choice.
 
 Menu music stays independent of the server. The actual v4 file has no title-menu rule, so the original CRMP menu track remains separate. Its credits rule is preserved. Ambient playback yields to recognized other music, discs, and battle events; it does not replace Cobblemon's battle scheduler.
+
+Beta.3 discards the suspended ambient selection when external music takes over. After a battle, it selects the player's current biome/time before starting a new voice, preventing the previous location's track from briefly replaying. Normal boundary settling still applies to subsequent context changes. See [verification scope](docs/TESTING.md#beta3-battle-return-regression) for the exact packaged-JAR test and retained historical evidence.
 
 ## Live server administration
 

@@ -128,3 +128,5 @@ Effective volume is the track's `volume` × the song choice's `volume` × `setti
 
 Cobblemon battle compatibility yields ambient playback to recognizable battle sound events and other music when `respectOtherMusic` is true. It does not infer wild/trainer/legendary battle states or replace Cobblemon's battle scheduler.
 
+Yielding also discards the suspended ambient rule, track choice and transition gate. When external music finishes, the controller evaluates the current context as a fresh start before playing anything. It does not resume a previous biome/time selection while waiting for the settle interval. Subsequent changes again use the configured settle and minimum-hold rules. This applies equally to a matching track, a silence rule or no matching rule.
+

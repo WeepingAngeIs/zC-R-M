@@ -2,7 +2,19 @@
 
 All compilation and test execution are restricted to the repository's free, standard GitHub-hosted Ubuntu runner, using Minecraft 1.21.1, NeoForge 21.1.249 and Java 21. The runtime scripts refuse a local invocation. No existing player instance, server, or world is used.
 
-The beta.2 checks below are configured verification gates. Completed and pending coverage must be distinguished using the specific run and result. Use the commit, run, exact JAR checksum and successful steps in the resulting artifact to establish coverage. A failed run may upload partial diagnostic evidence.
+The checks below are configured verification gates. Completed and pending coverage must be distinguished using the specific run and result. Use the commit, run, exact JAR checksum and successful steps in the resulting artifact to establish coverage. A failed run may upload partial diagnostic evidence.
+
+## Beta.3 battle return regression
+
+An explicit `[battle-fix]` commit on the authorized branch builds the beta.3 candidate and runs only the five focused transition/interruption tests plus a real Cobblemon wild battle on that exact packaged JAR. Both the dedicated server and client load the audited JAR, with separate observer/driver classes excluded from the deliverable. The free `ubuntu-24.04` runner uses Java 21, Minecraft 1.21.1, NeoForge 21.1.249, Cobblemon 1.8.4+1.21.1 and Kotlin for Forge 5.13.0. Dependency sizes and hashes are checked against the pinned official Modrinth versions during the run.
+
+The driver reaches the ordinary player entry point: target a wild Pokémon, press the registered challenge key, select Fight and Thunderbolt, and reach an actual victory. During battle the disposable server changes daytime plains to nighttime beach. The first returning ambient source must be `crmp_local:plains_night`; any old ambient source or playing channel after battle starts fails the run. Actual NeoForge source events and OpenAL channel observations additionally require zero simultaneous music sources and zero vanilla music channels across title menu, ambient, battle and return. Short synthesized CC0 tones replace all exercised soundtrack audio. OpenAL uses its null output device, so this is not a human listening test.
+
+The workflow downloads pinned artifact `15569912760` from [run 46809511208](https://github.com/WeepingAngeIs/zC-R-M/actions/runs/46809511208). Its beta.2 trace already shows the defect: the old daytime track played for 39 observed ticks before the correct nighttime source. This original trace, 34 original screenshots, and the earlier 78 passing unit results are retained unchanged with their original commits/runs. They are historical evidence, not new-candidate passes; completed jobs are not rerun to reproduce them.
+
+One `crmp-evidence-<run>-<attempt>` artifact contains the new exact JAR, five-test reports, `battle/return-regression.json`, original new client PNGs, paired observations, and retained historical evidence. `EVIDENCE.md` and `evidence-index.json` identify every capture's actual run, source commit and JAR. Nonvisual checks have no screenshot. The eight new visual checkpoints cover title menu, daytime ambient, active battle, changed context during battle, move menu, selected attack, nighttime ambient return and title-menu return. A successful workflow and complete evidence are required before claiming the fix verified.
+
+The private songpack, physical audio output, full Unyielding/FancyMenu configuration and PvP/trainer/flee outcomes are outside this targeted regression. Prior reload, import, migration, persistence, cache and transfer results retain their earlier scope.
 
 ### Pinned continuation of incomplete playlist verification
 
