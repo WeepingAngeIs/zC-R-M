@@ -82,8 +82,17 @@ public final class RejoinAudio {
         if (session == 2) { require(rejoinTick >= 0 && logouts == 1, "Second login without native rejoin"); secondLoginTick = view.tick(); }
         EVENTS.add(Map.of("kind", "client-logging-in", "tick", view.tick(), "session", session));
     }
-    static void loggedOut() {
+    static void loggedOut(boolean empty, String screen) {
         if (!ENABLED || stopped) return;
+        // NeoForge also emits LoggingOut during ConnectScreen pre-connection cleanup when
+        // there is no player/world/connection to disconnect. Keep those native
+        // cleanup events visible, but never count them as a live-session exit.
+        if (empty && session == 0 && (logins == 0 && disconnectTick < 0
+                || logins == 1 && logouts == 1 && rejoinTick >= 0)) {
+            EVENTS.add(Map.of("kind", "empty-session-cleanup", "tick", view.tick(), "session", session,
+                    "screen", screen, "hasWorld", false, "hasPlayer", false, "hasConnection", false));
+            return;
+        }
         require(disconnectTick >= 0 && logins == 1 && logouts == 0, "Unexpected disconnect");
         logouts++; session = 0; logoutTick = view.tick();
         EVENTS.add(Map.of("kind", "client-logging-out", "tick", logoutTick));

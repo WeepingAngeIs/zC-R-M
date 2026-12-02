@@ -164,16 +164,16 @@ jobs:
       - name: Retain 83 originals and the exact beta.5 JAR without rebuilding
         if: env.CRMP_UI_PLAYBACK == 'true'
         run: python3 scripts/prepare_ui_playback.py
-      - name: Reuse exact beta.5 with completed default, switch, portal and battle evidence
+      - name: Reuse exact beta.5, completed evidence and original startup diagnostic
         if: env.CRMP_REJOIN_ONLY == 'true'
         uses: actions/download-artifact@v4
         with:
-          artifact-ids: '15645086533'
-          run-id: '46951028324'
+          artifact-ids: '15667026128'
+          run-id: '46993537887'
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: build/reuse/rejoin-baseline
           merge-multiple: true
-      - name: Retain 87 originals and unchanged beta.5 without rebuilding or repeating passes
+      - name: Retain 88 originals and unchanged beta.5 without rebuilding or repeating passes
         if: env.CRMP_REJOIN_ONLY == 'true'
         run: python3 scripts/prepare_rejoin.py
       - uses: actions/setup-java@v4

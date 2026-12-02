@@ -62,7 +62,9 @@ public final class RejoinSmoke {
     }
     @SubscribeEvent(priority = EventPriority.LOWEST) public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         if (!ENABLED || finished) return;
-        try { RejoinAudio.loggedOut(); } catch (Throwable error) { fail(error); }
+        Minecraft mc = Minecraft.getInstance();
+        try { RejoinAudio.loggedOut(mc.level == null && mc.player == null && mc.getConnection() == null, screenName()); }
+        catch (Throwable error) { fail(error); }
     }
     @SubscribeEvent(priority = EventPriority.LOWEST) public static void tick(ClientTickEvent.Post event) {
         if (!ENABLED || finished) return;

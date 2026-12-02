@@ -50,6 +50,9 @@ def review_audio(data, finished):
     native_rejoin = [e for e in events if e['kind'] == 'native-rejoin']
     logins = [e for e in events if e['kind'] == 'client-logging-in']
     logouts = [e for e in events if e['kind'] == 'client-logging-out']
+    cleanups = [e for e in events if e['kind'] == 'empty-session-cleanup']
+    require(all(e['session'] == 0 and not e['hasWorld'] and not e['hasPlayer'] and not e['hasConnection'] for e in cleanups),
+            'A live session was incorrectly excluded as an empty cleanup')
     require(len(native_disconnect) == len(native_rejoin) == len(logouts) == 1 and len(logins) == 2
             and data['logins'] == 2 and data['logoutsBeforeCompletion'] == 1
             and [e['session'] for e in logins] == [1, 2]
@@ -99,6 +102,7 @@ def review_audio(data, finished):
             'world_absent_tick': absent, 'rejoin_tick': rejoin, 'second_login_tick': login, 'first_resumed_tick': resumed,
             'resume_latency_after_login_client_ticks': resumed - login,
             'post_resume_client_ticks': finished['tick'] - resumed, 'resumed_source_events': len(new_sources),
+            'empty_session_cleanup_events': cleanups,
             'baseline_playing_samples': len(baseline), 'disconnected_samples': len(offline),
             'resumed_playing_samples': len(resumed_playing), 'resumed_gameplay_playing_samples': len(gameplay),
             'channel_samples': len(samples), 'overlap_samples': len(overlaps), 'duplicate_channels': len(duplicates),
@@ -119,8 +123,8 @@ summary = get(UI / 'runtime-result.json')
 finished = get(CLIENT / 'finished.json')
 server = get(UI / 'server/server-finished.json')
 audio = get(CLIENT / 'sound-observations.json')
-if not (reused.get('success') is True and reused.get('run_id') == BASE_RUN and reused.get('jar_sha256') == JAR_SHA
-        and reused.get('original_captures_preserved') == 87 and reused.get('exact_candidate_reused') is True):
+if not (reused.get('success') is True and reused.get('run_id') == INPUT_RUN and reused.get('prior_completed_run') == BASE_RUN
+        and reused.get('jar_sha256') == JAR_SHA and reused.get('original_captures_preserved') == 88 and reused.get('exact_candidate_reused') is True):
     problems.append('Missing exact beta.5 and original evidence retention gate')
 for old in reused.get('preserved_files', []):
     try:
@@ -254,7 +258,7 @@ for c in captures:
 lines += ['', 'All images are unchanged framebuffers after three completed render frames. Images show UI/world context only.', '',
           '## Playback and retained evidence', '',
           '- [Raw source/channel observations](rejoin/client/sound-observations.json) and [independent review](rejoin/independent-review.json) have **no screenshot**. OpenAL null output is not human listening.',
-          '- All 87 previous originals and their raw records are retained byte-for-byte. The beta.5 default and native switch proof, normal/compact UI matrix, beta.4 portal pass and beta.3 trainer/wild/PvP passes keep their original scopes; none were rerun.',
+          '- All 87 previous originals, the original failed startup frame and their raw records are retained byte-for-byte. The beta.5 default and native switch proof, normal/compact UI matrix, beta.4 portal pass and beta.3 trainer/wild/PvP passes keep their original scopes; none were rerun.',
           '- [Exact original audit](archive-audit.json), [retained file hashes](reused-rejoin.json) and short disposable-server timing have **no screenshot**.', '', '## Limits', '']
 lines += ['- ' + item for item in index['limitations'] + index['historical_visual_limits']]
 if problems: lines += ['', '## Problems', ''] + ['- ' + item for item in problems]
