@@ -43,6 +43,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.sound.PlaySoundEvent;
 import net.neoforged.neoforge.client.event.sound.PlaySoundSourceEvent;
 import net.neoforged.neoforge.client.event.sound.PlayStreamingSourceEvent;
@@ -58,6 +59,13 @@ public final class BattleCaseSmoke {
     private static final boolean PEER = ROLE.equals("peer");
     private static final boolean PVP = CASE.equals("pvp-forfeit");
     private static final boolean WILD = CASE.equals("wild-flee");
+    private static final boolean TRAINER = CASE.equals("trainer-forfeit");
+    private static final InputConstants.Key USE_KEY = InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+    private static boolean heldUse;
+    private static long renderedFrames;
+    private static CaptureRequest pendingCapture;
+    private static String completedCapture = "";
+    private record CaptureRequest(String name, String scenario, Map<String, Object> extra, int phase, String screen, long frame) { }
     private static final Path OUT = Path.of(System.getenv().getOrDefault("CRMP_CASE_OUTPUT", "../../build/ci/battle-cases/disabled")).toAbsolutePath().normalize();
     private static final String PREFIX = "build/ci/battle-cases/" + CASE + "/" + ROLE + "/";
     private static net.minecraft.world.phys.Vec3 walkFrom;
@@ -169,7 +177,7 @@ public final class BattleCaseSmoke {
         worldTicks = mc.level != null && mc.player != null && mc.getOverlay() == null ? worldTicks + 1 : 0;
         try {
             require("true".equals(System.getenv("GITHUB_ACTIONS")), "Hosted-only battle cases");
-            require(WILD || PVP, "Unsupported native case: " + CASE);
+            require(WILD || PVP || TRAINER, "Unsupported native case: " + CASE);
             require(!PEER || PVP, "Peer only belongs to the real PvP case");
             if (packagedRuntime == null) verifyPackagedRuntime();
             require(ticks < 12000, "Case timed out at phase " + phase);
@@ -201,14 +209,22 @@ public final class BattleCaseSmoke {
                         require(battle() == null, "Battle started without the ordinary client entry point");
                         beforeBattlePcm = number("mp3PlaybackPcmBytes"); beforeBattleStarts = number("starts");
                         aimAtTarget();
-                        mark("pre-ambient", "Daytime ambient before the " + CASE + " entry point (" + ROLE + ")",
-                            Map.of("actualTrack", "pewter", "target", selectedTarget));
+                        if (!captureReady("pre-ambient", "Daytime ambient before the " + CASE + " entry point (" + ROLE + ")",
+                            Map.of("actualTrack", "pewter", "target", selectedTarget))) return;
                         next(3);
                     }
                 }
                 case 3 -> {
                     if (ticks - phaseTick >= 3) {
-                        KeyMapping.set(SEND_KEY, true); KeyMapping.click(SEND_KEY); heldKey = true;
+                        if (TRAINER) {
+                            require(mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
+                                    && hit.getEntity().getClass().getName().equals("com.cobblemon.mod.common.entity.npc.NPCEntity"),
+                                    "The actual crosshair target is not the disposable trainer NPC");
+                            KeyMapping.set(USE_KEY, true); KeyMapping.click(USE_KEY); heldUse = true;
+                            mark("trainer-input", null, Map.of("input", "Registered right mouse press/release", "nativeNpcTarget", true));
+                        } else {
+                            KeyMapping.set(SEND_KEY, true); KeyMapping.click(SEND_KEY); heldKey = true;
+                        }
                         next(4);
                     }
                 }
@@ -239,7 +255,7 @@ public final class BattleCaseSmoke {
                         battleId = String.valueOf(call(live, "getBattleId"));
                         require(!battleId.isBlank() && Boolean.FALSE.equals(call(live, "getSpectating")), "Not an actual participating player");
                         require((call(live, "getWildActor") != null) == WILD, "Unexpected wild/trainer/player battle type");
-                        String expected = WILD ? "cobblemon:battle.pvw.default" : "cobblemon:battle.pvp.default";
+                        String expected = WILD ? "cobblemon:battle.pvw.default" : TRAINER ? "cobblemon:battle.pvn.default" : "cobblemon:battle.pvp.default";
                         require(actualBattleMusic.getLocation().toString().equals(expected), "Wrong native battle soundtrack: " + actualBattleMusic.getLocation());
                         require(!ClientRuntime.isVoicePlaying(), "Ambient did not yield to actual battle music");
                         battleStartTick = ticks; vanillaProbe("actual-" + CASE, false); next(8);
@@ -250,8 +266,8 @@ public final class BattleCaseSmoke {
                     if (ticks - phaseTick >= 30 && isBattleScreen() && rootTile("fight") != null) {
                         require(rootTile(WILD ? "run" : "forfeit") != null, "Native exit action is absent");
                         if (!WILD) require(rootTile("run") == null, "Trainer/PvP unexpectedly exposes wild Run");
-                        mark("active", "Actual " + CASE + " battle and its native exit controls (" + ROLE + ")",
-                            Map.of("nativeExit", WILD ? "Run then walk out of range" : "Forfeit with confirmation", "ambientYielded", true));
+                        if (!captureReady("active", "Actual " + CASE + " battle and its native exit controls (" + ROLE + ")",
+                            Map.of("nativeExit", WILD ? "Run then walk out of range" : "Forfeit with confirmation", "ambientYielded", true))) return;
                         next(9);
                     }
                 }
@@ -263,8 +279,8 @@ public final class BattleCaseSmoke {
                     requireSameBattle(); require(nightBeach(), "Changed nighttime beach context was lost");
                     if (ticks - phaseTick >= 60 && isBattleScreen() && rootTile("fight") != null) {
                         require(!ClientRuntime.isVoicePlaying(), "New ambient context overrode battle");
-                        mark("priority", "Nighttime beach stays subordinate to actual " + CASE + " music (" + ROLE + ")",
-                            Map.of("expectedAfterBattle", "plains_night", "battlePriorityAcrossContextChange", true));
+                        if (!captureReady("priority", "Nighttime beach stays subordinate to actual " + CASE + " music (" + ROLE + ")",
+                            Map.of("expectedAfterBattle", "plains_night", "battlePriorityAcrossContextChange", true))) return;
                         next(11);
                     }
                 }
@@ -290,7 +306,7 @@ public final class BattleCaseSmoke {
                         }
                     } else if (selection() != null && selection().getClass().getSimpleName().equals("ForfeitConfirmationSelection")
                             && ticks - phaseTick >= 8) {
-                        mark("forfeit-confirmation", "Actual native Forfeit confirmation in " + CASE, Map.of("runSupported", false));
+                        if (!captureReady("forfeit-confirmation", "Actual native Forfeit confirmation in " + CASE, Map.of("runSupported", false))) return;
                         clickWidget(call(selection(), "getAcceptButton")); next(14);
                     }
                 }
@@ -321,10 +337,10 @@ public final class BattleCaseSmoke {
                     else stableTicks = 0;
                     if (stableTicks >= 25) {
                         require(nightBeach() && "crmp_local:plains_night".equals(firstPostBattleSound), "Wrong first ambient return");
-                        vanillaProbe("after-" + CASE, true);
-                        mark("ambient-return", "Current nighttime ambient after native " + CASE + " exit (" + ROLE + ")",
+                        if (!TRAINER || VANILLA_TESTS.size() == 1) vanillaProbe("after-" + CASE, true);
+                        if (!captureReady("ambient-return", "Current nighttime ambient after native " + CASE + " exit (" + ROLE + ")",
                             Map.of("actualTrack", "plains_night", "oldBattleMusicInactive", true,
-                                "firstReturningSound", firstPostBattleSound, "sourceGapAfterBattlePlayingTicks", firstPostBattleSourceTick - lastBattlePlayingTick));
+                                "firstReturningSound", firstPostBattleSound, "sourceGapAfterBattlePlayingTicks", firstPostBattleSourceTick - lastBattlePlayingTick))) return;
                         next(16);
                     }
                 }
@@ -332,6 +348,36 @@ public final class BattleCaseSmoke {
                 default -> throw new IllegalStateException("Unknown case phase " + phase);
             }
         } catch (Throwable failure) { fail(failure); }
+    }
+
+    // New trainer captures wait for completed frames and retain the current
+    // phase/input until capture finishes. Historical wild/PvP evidence is not
+    // rerun or replaced to repair its two early framebuffer limitations.
+    private static boolean captureReady(String name, String scenario, Map<String, Object> extra) throws Exception {
+        if (!TRAINER) { mark(name, scenario, extra); return true; }
+        if (completedCapture.equals(name)) return true;
+        if (pendingCapture == null) pendingCapture = new CaptureRequest(name, scenario, Map.copyOf(extra), phase, screenName(), renderedFrames);
+        require(pendingCapture.name().equals(name), "Conflicting pending trainer capture");
+        return false;
+    }
+
+    private static String screenName() {
+        var screen = Minecraft.getInstance().screen;
+        return screen == null ? "in_world" : screen.getClass().getName();
+    }
+
+    @SubscribeEvent
+    public static void rendered(RenderFrameEvent.Post event) {
+        if (!ENABLED || !TRAINER || finished) return;
+        renderedFrames++;
+        CaptureRequest request = pendingCapture;
+        if (request == null || renderedFrames - request.frame() < 3) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getOverlay() != null || phase != request.phase() || !screenName().equals(request.screen())) return;
+        try {
+            mark(request.name(), request.scenario(), request.extra());
+            completedCapture = request.name(); pendingCapture = null;
+        } catch (Throwable error) { fail(error); }
     }
 
     private static void requireSameBattle() throws Exception {
@@ -345,6 +391,7 @@ public final class BattleCaseSmoke {
 
     private static void releaseInputs() {
         if (heldKey) { KeyMapping.set(SEND_KEY, false); heldKey = false; }
+        if (heldUse) { KeyMapping.set(USE_KEY, false); heldUse = false; }
         if (walking) {
             Minecraft.getInstance().options.keyUp.setDown(false);
             Minecraft.getInstance().options.keySprint.setDown(false); walking = false;
@@ -422,6 +469,8 @@ public final class BattleCaseSmoke {
             if (PVP) {
                 if (!(entity instanceof net.minecraft.world.entity.player.Player player)
                         || !player.getGameProfile().getName().equals(PEER ? "CRMPBattle" : "CRMPOpponent")) continue;
+            } else if (TRAINER) {
+                if (!entity.getClass().getName().equals("com.cobblemon.mod.common.entity.npc.NPCEntity")) continue;
             } else {
                 if (!entity.getClass().getName().equals("com.cobblemon.mod.common.entity.pokemon.PokemonEntity")
                         || call(entity, "getOwnerUUID") != null) continue;
@@ -440,7 +489,7 @@ public final class BattleCaseSmoke {
         mc.player.yRotO = yaw; mc.player.xRotO = pitch;
         selectedTarget = Map.of("entityId", target.getId(), "entityType", target.getType().toString(),
                 "distance", Math.sqrt(nearest), "cameraYaw", yaw, "cameraPitch", pitch,
-                "input", "Aim then registered R press/release");
+                "input", TRAINER ? "Aim then registered right mouse press/release" : "Aim then registered R press/release");
     }
 
     private static Object rootTile(String action) throws Exception {
@@ -680,6 +729,9 @@ public final class BattleCaseSmoke {
         result.put("scenario", scenario); result.put("capturedAtUtc", Instant.now().toString());
         result.put("screen", mc.screen == null ? "in_world" : mc.screen.getClass().getName());
         result.put("source", "Unmodified Minecraft framebuffer from this actual hosted run");
+        result.put("renderedFrames", renderedFrames);
+        result.put("capturedAfterCompletedRender", TRAINER && pendingCapture != null);
+        result.put("capturePhase", phase); result.put("captureTick", ticks);
         result.put("scope", "Visual context/UI; audio and lifecycle assertions require paired engine/channel and server evidence");
         return result;
     }

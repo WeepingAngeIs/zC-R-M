@@ -15,7 +15,8 @@ import zipfile
 import battle_smoke as fixture
 from battle_case_common import *
 
-require(os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('CRMP_BATTLE_CASES') == 'true',
+TRAINER_ONLY = os.environ.get('CRMP_TRAINER_ONLY') == 'true'
+require(os.environ.get('GITHUB_ACTIONS') == 'true' and (os.environ.get('CRMP_BATTLE_CASES') == 'true' or TRAINER_ONLY),
         'Native cases are restricted to the authorized free hosted path')
 OUT = ROOT / 'build/ci/battle-cases'
 JAR = ROOT / 'build/libs' / JAR_NAME
@@ -66,7 +67,7 @@ def trainer_capability(cobblemon):
 
 
 def run_properties():
-    return ['-PcrmpBattleOnly=true', '-PcrmpBattleCases=true', '-PcrmpBattleJar=' + JAR_NAME,
+    return ['-PcrmpBattleOnly=true', '-PcrmpBattleCases=true', '-PcrmpTrainerOnly=' + str(TRAINER_ONLY).lower(), '-PcrmpBattleJar=' + JAR_NAME,
             '-PcrmpBattleServerDir=' + directories['server'].name,
             '-PcrmpBattleClientDir=' + directories['primary'].name,
             '-PcrmpBattlePeerDir=' + directories.get('peer', ROOT / 'run/ci-battle-peer-unused').name]
@@ -146,7 +147,7 @@ def clean_up():
             shutil.copyfile(path, target)
 
 
-def run_case(case, deps, playlist, override):
+def run_case(case, deps, playlist, override, setup_extra=None):
     global case_out, case_name, directories, processes
     case_name = case
     case_out = OUT / case
@@ -159,6 +160,8 @@ def run_case(case, deps, playlist, override):
     fixture.CLIENT = directories['primary']
     fixture.OUT = case_out
     fixture.setup_files(deps, playlist, override)
+    if setup_extra is not None:
+        setup_extra(directories['server'])
     if 'peer' in directories:
         peer = directories['peer']
         peer.mkdir(parents=True)
@@ -194,6 +197,14 @@ def run_case(case, deps, playlist, override):
             result = fixture.rcon('tag @e[type=cobblemon:pokemon,x=0,y=100,z=5,distance=..3,limit=1] add crmp_case_fixture')
             require('No entity was found' not in result, 'Actual wild target did not spawn')
             fixture.rcon('data merge entity @e[tag=crmp_case_fixture,limit=1] {NoAI:1b,Silent:1b,PersistenceRequired:1b}')
+        elif case == 'trainer-forfeit':
+            fixture.rcon('spawnnpcat 0 100 2.5 crmp_ci:trainer 5')
+            result = fixture.rcon('tag @e[type=cobblemon:npc,x=0,y=100,z=2.5,distance=..2,limit=1] add crmp_trainer_fixture')
+            require('No entity was found' not in result, 'Actual native NPC fixture did not spawn')
+            fixture.rcon('data merge entity @e[tag=crmp_trainer_fixture,limit=1] {NoAI:1b,Silent:1b,PersistenceRequired:1b}')
+            wait_for(lambda: mark_exists('server', 'trainer-binding-registration') and mark_exists('primary', 'trainer-binding-registration'),
+                     'supported exact-version NPC interaction registered on both sides')
+
         for role in roles(case):
             (case_out / role / 'setup-ready').write_text('Disposable context ready for native player controls.\n')
         wait_for(lambda: all(mark_exists(role, 'active') for role in roles(case)) and mark_exists('server', 'server-battle-started'),
@@ -211,6 +222,9 @@ def run_case(case, deps, playlist, override):
                     'Missing exact-JAR completion: ' + role)
         ended = read(case_out / 'server/server-battle-ended.json')
         begun = read(case_out / 'server/server-battle-started.json')
+        if case == 'trainer-forfeit':
+            require(begun.get('isPvN') is True and ended.get('isPvN') is True, 'Not an actual native trainer battle')
+            require({actor['type'] for actor in begun.get('nativeActors', [])} == {'PLAYER', 'NPC'}, 'Native trainer actor types differ')
         expected = 'FLED' if case == 'wild-flee' else 'FORFEIT'
         require(ended.get('ended') is True and ended.get('endResult') == expected, 'Unexpected native exit result: ' + str(ended))
         require(ended.get('fled') is True if case == 'wild-flee' else ended.get('forfeited') is True, 'Missing actual native exit flag')
@@ -220,6 +234,7 @@ def run_case(case, deps, playlist, override):
         write(case_out / 'battle-identity.json', {
             'success': True, 'case': case, 'end_result': expected, 'server_battle_id': ended['battleId'], 'client_battle_ids': ids,
             'path': 'R, Run, registered forward/sprint movement' if case == 'wild-flee'
+                    else 'Registered right-click on native NPC, supported NPC interaction API, native Forfeit and confirmation' if case == 'trainer-forfeit'
                     else 'Two real clients: R, interaction wheel, challenge/accept, Forfeit and confirmation',
             'admin_stop_used': False, 'direct_battle_state_mutation': False, 'screenshot': None,
             'scope': 'Authoritative native registry identity/end result; no screenshot for server-only assertions',
@@ -242,37 +257,44 @@ def run_case(case, deps, playlist, override):
         results.append(result)
 
 
-error = None
-try:
-    require(JAR.stat().st_size == JAR_BYTES and digest(JAR) == JAR_SHA, 'Candidate artifact differs')
-    deps = [fixture.official_dependency(pin) for pin in fixture.PINS]
-    trainer_capability(deps[0])
-    playlist, override = fixture.audio_fixtures(deps[0])
-    with (OUT / 'probe-compile.log').open('w') as log:
-        subprocess.run(['gradle', '--no-daemon', '-Dorg.gradle.jvmargs=-Xmx2G', '-PcrmpBattleOnly=true',
-                        '-PcrmpBattleCases=true', '-PcrmpBattleJar=' + JAR_NAME, 'compilePackagedProbeJava',
-                        'processPackagedProbeResources', 'verifyBattleProbeIsolation', '--stacktrace'],
-                       stdout=log, stderr=subprocess.STDOUT, check=True, timeout=900)
-    for case in CASES:
-        run_case(case, deps, playlist, override)
-except Exception as failure:
-    error = str(failure)
-    print('NATIVE CASE BATCH FAILED:', error, flush=True)
-finally:
-    write(OUT / 'all-results.json', {
-        'success': error is None and len(results) == len(CASES) and all(result['success'] for result in results),
-        'error': error, 'cases': results, 'requested_cases': list(CASES), 'trainer_case': 'See trainer-capability.json: existing native entry-point gap',
-        'source_commit': SOURCE, 'harness_commit': os.environ['GITHUB_SHA'], 'run_id': os.environ['GITHUB_RUN_ID'],
-        'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'], 'packaged_jar_file': JAR_NAME, 'packaged_jar_sha256': JAR_SHA,
-        'packaged_jar_bytes': JAR_BYTES, 'rebuilt': False, 'private_recordings_used': False,
-        'dependencies': fixture.dependencies, 'minecraft': '1.21.1', 'neoforge': '21.1.249', 'java': '21',
-        'elapsed_seconds': time.monotonic() - started, 'audio_device': 'OpenAL null output; no physical or human listening test',
-        'reused_run': BASELINE_RUN, 'reused_captures': 43,
-        'limitations': ['No private recordings copied, decoded, heard or included; original CC0 fixtures only.',
-                        'Exact Unyielding rule data is not evidence of hearing the real private songpack.',
-                        'Minimal pinned fixture, not full Unyielding/FancyMenu, Windows or hardware testing.',
-                        'Trainer integration not substituted: see exact pinned native entry-point capability record.',
-                        'PNG screenshots prove visual/UI context; actual source/channel observations establish audio assertions.'],
-    })
-if error or len(results) != len(CASES) or not all(result['success'] for result in results):
-    raise SystemExit('The native-exit batch is incomplete; see per-case results and original failure captures.')
+
+def main():
+    global error
+    error = None
+    try:
+        require(JAR.stat().st_size == JAR_BYTES and digest(JAR) == JAR_SHA, 'Candidate artifact differs')
+        deps = [fixture.official_dependency(pin) for pin in fixture.PINS]
+        trainer_capability(deps[0])
+        playlist, override = fixture.audio_fixtures(deps[0])
+        with (OUT / 'probe-compile.log').open('w') as log:
+            subprocess.run(['gradle', '--no-daemon', '-Dorg.gradle.jvmargs=-Xmx2G', '-PcrmpBattleOnly=true',
+                            '-PcrmpBattleCases=true', '-PcrmpBattleJar=' + JAR_NAME, 'compilePackagedProbeJava',
+                            'processPackagedProbeResources', 'verifyBattleProbeIsolation', '--stacktrace'],
+                           stdout=log, stderr=subprocess.STDOUT, check=True, timeout=900)
+        for case in CASES:
+            run_case(case, deps, playlist, override)
+    except Exception as failure:
+        error = str(failure)
+        print('NATIVE CASE BATCH FAILED:', error, flush=True)
+    finally:
+        write(OUT / 'all-results.json', {
+            'success': error is None and len(results) == len(CASES) and all(result['success'] for result in results),
+            'error': error, 'cases': results, 'requested_cases': list(CASES), 'trainer_case': 'See trainer-capability.json: existing native entry-point gap',
+            'source_commit': SOURCE, 'harness_commit': os.environ['GITHUB_SHA'], 'run_id': os.environ['GITHUB_RUN_ID'],
+            'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'], 'packaged_jar_file': JAR_NAME, 'packaged_jar_sha256': JAR_SHA,
+            'packaged_jar_bytes': JAR_BYTES, 'rebuilt': False, 'private_recordings_used': False,
+            'dependencies': fixture.dependencies, 'minecraft': '1.21.1', 'neoforge': '21.1.249', 'java': '21',
+            'elapsed_seconds': time.monotonic() - started, 'audio_device': 'OpenAL null output; no physical or human listening test',
+            'reused_run': BASELINE_RUN, 'reused_captures': 43,
+            'limitations': ['No private recordings copied, decoded, heard or included; original CC0 fixtures only.',
+                            'Exact Unyielding rule data is not evidence of hearing the real private songpack.',
+                            'Minimal pinned fixture, not full Unyielding/FancyMenu, Windows or hardware testing.',
+                            'Trainer integration not substituted: see exact pinned native entry-point capability record.',
+                            'PNG screenshots prove visual/UI context; actual source/channel observations establish audio assertions.'],
+        })
+    if error or len(results) != len(CASES) or not all(result['success'] for result in results):
+        raise SystemExit('The native-exit batch is incomplete; see per-case results and original failure captures.')
+
+
+if __name__ == "__main__":
+    main()

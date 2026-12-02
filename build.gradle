@@ -12,6 +12,12 @@ repositories { mavenCentral() }
 // Only this separate mod drives the packaged-client checks. It never becomes
 // part of the production JAR and does not inherit main's runtime dependencies.
 sourceSets { packagedProbe }
+// The explicit NPC binding is a disposable fixture, not a product dependency.
+// Other workflows can still compile their probes without Cobblemon on javac's
+// classpath; this source is included only after the trainer job pins its JARs.
+if (project.findProperty('crmpTrainerOnly') == 'true') {
+    sourceSets.packagedProbe.java.srcDir 'src/trainerBinding/java'
+}
 
 configurations {
     // Matching unmodified library sources accompany the separately replaceable LGPL decoder.
@@ -74,6 +80,7 @@ neoForge {
             gameDirectory = file('run/' + (project.findProperty('crmpBattleServerDir') ?: 'ci-battle-server'))
             systemProperty 'crmp.battleServerSmoke', project.findProperty('crmpBattleCases') == 'true' ? 'false' : 'true'
             systemProperty 'crmp.battleCasesServer', project.findProperty('crmpBattleCases') ?: 'false'
+            systemProperty 'crmp.trainerBinding', project.findProperty('crmpTrainerOnly') ?: 'false'
             jvmArguments.addAll '-Xms512m', '-Xmx2500m'
         }
         ciBattleClient {
@@ -83,6 +90,7 @@ neoForge {
             programArguments.addAll '--username', 'CRMPBattle', '--width', '854', '--height', '480'
             systemProperty 'crmp.battleSmoke', project.findProperty('crmpBattleCases') == 'true' ? 'false' : 'true'
             systemProperty 'crmp.battleCases', project.findProperty('crmpBattleCases') ?: 'false'
+            systemProperty 'crmp.trainerBinding', project.findProperty('crmpTrainerOnly') ?: 'false'
             jvmArguments.addAll '-Xms512m', '-Xmx3G'
         }
         ciBattlePeer {
@@ -117,6 +125,12 @@ dependencies {
         packagedProbeCompileOnly files('build/libs/' + (project.findProperty('crmpBattleJar') ?: 'cobblemon-reactive-music-presets-0.1.0-beta.2.jar'))
     } else {
         packagedProbeCompileOnly sourceSets.main.output
+    }
+    if (project.findProperty('crmpTrainerOnly') == 'true') {
+        packagedProbeCompileOnly files('build/generated/battle-fixture/dependencies/Cobblemon-neoforge-1.8.4+1.21.1.jar')
+        // These compiler-only libraries are extracted from the pinned KFF
+        // archive on the hosted runner; no new version is resolved from Maven.
+        packagedProbeCompileOnly fileTree('build/generated/battle-fixture/compile-kotlin') { include '*.jar' }
     }
     // Minecraft supplies Gson at runtime; plain JVM tests need it explicitly.
     testImplementation 'com.google.code.gson:gson:2.10.1'

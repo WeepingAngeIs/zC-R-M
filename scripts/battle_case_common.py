@@ -48,6 +48,8 @@ def roles(case):
 
 def checkpoints(case, role):
     common = ['pre-ambient', 'active', 'priority', 'ambient-return']
+    if case == 'trainer-forfeit':
+        return common + ['forfeit-confirmation']
     if case == 'wild-flee':
         return common + ['run-control', 'walking-away']
     return common + ['interaction-wheel', 'accept-challenge' if role == 'peer' else 'send-challenge'] + (

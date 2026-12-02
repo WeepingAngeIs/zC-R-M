@@ -63,7 +63,7 @@ public final class BattleCaseServerSmoke {
             Class<?> registry = Class.forName("com.cobblemon.mod.common.battles.BattleRegistry");
             Object current = registry.getMethod("getBattleByParticipatingPlayerId", UUID.class).invoke(null, player.getUUID());
             if (current != null && observedBattle == null) {
-                require(Boolean.TRUE.equals(call(current, CASE.equals("wild-flee") ? "isPvW" : "isPvP")),
+                require(Boolean.TRUE.equals(call(current, CASE.equals("wild-flee") ? "isPvW" : CASE.equals("trainer-forfeit") ? "isPvN" : "isPvP")),
                         "The native registry battle type differs from this case");
                 if (CASE.equals("pvp-forfeit")) {
                     var peer = event.getServer().getPlayerList().getPlayerByName("CRMPOpponent");
@@ -109,6 +109,13 @@ public final class BattleCaseServerSmoke {
         state.put("isPvN", call(battle, "isPvN"));
         state.put("isPvP", call(battle, "isPvP"));
         state.put("forfeited", call(battle, "getForfeitedBy") != null);
+        if (CASE.equals("trainer-forfeit")) {
+            var actors = new ArrayList<Map<String, Object>>();
+            for (Object actor : (Iterable<?>) call(battle, "getActors")) {
+                actors.add(Map.of("type", String.valueOf(call(actor, "getType")), "class", actor.getClass().getName()));
+            }
+            state.put("nativeActors", actors);
+        }
         state.put("endResult", String.valueOf(call(battle, "getEndResult")));
         state.put("scope", "Observed real server BattleRegistry and PokemonBattle; no battle state mutations by this probe");
         return state;

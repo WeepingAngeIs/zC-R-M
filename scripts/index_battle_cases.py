@@ -5,7 +5,12 @@ import re
 import struct
 from battle_case_common import *
 
-require(os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('CRMP_BATTLE_CASES') == 'true',
+TRAINER = os.environ.get('CRMP_TRAINER_ONLY') == 'true'
+BASELINE_CAPTURES = 43
+if TRAINER:
+    from trainer_common import *
+
+require(os.environ.get('GITHUB_ACTIONS') == 'true' and (os.environ.get('CRMP_BATTLE_CASES') == 'true' or TRAINER),
         'Native-case evidence belongs to the authorized hosted workflow')
 OUT = ROOT / 'build/ci'
 NATIVE = OUT / 'battle-cases'
@@ -40,10 +45,10 @@ def provenance(record):
             and record.get('packagedRuntime', {}).get('productCommit') == SOURCE)
 
 
-reused = get(OUT / 'reused-native-cases.json')
+reused = get(OUT / ('reused-trainer.json' if TRAINER else 'reused-native-cases.json'))
 summary = get(NATIVE / 'all-results.json')
 if not (reused.get('success') is True and reused.get('jar_sha256') == JAR_SHA
-        and reused.get('run_id') == BASELINE_RUN and reused.get('original_captures_preserved') == 43):
+        and reused.get('run_id') == BASELINE_RUN and reused.get('original_captures_preserved') == BASELINE_CAPTURES):
     problems.append('Missing verified exact-candidate and original-evidence reuse record')
 jar = ROOT / 'build/libs' / JAR_NAME
 jar_verified = False
@@ -94,6 +99,11 @@ for case in CASES:
                     expected = str((directory / 'screenshots' / (name + '.png')).relative_to(ROOT))
                     require(shot['path'] == expected and provenance(record), 'Capture JAR/run/path provenance differs')
                     verify_png(ROOT / safe_relative(expected), shot)
+                    if TRAINER and name != 'failure':
+                        expected_screen = 'in_world' if name in {'pre-ambient', 'ambient-return'} else 'com.cobblemon.mod.common.client.gui.battle.BattleGUI'
+                        require(shot.get('capturedAfterCompletedRender') is True and shot.get('renderedFrames', 0) >= 3
+                                and shot.get('screen') == expected_screen and shot.get('capturePhase') == record.get('phase'),
+                                'Trainer visual checkpoint was not captured after rendering its intended screen')
                     entry.update(status='captured', reason=None, screenshot=shot, screenshot_path=expected,
                         source_commit=SOURCE, harness_commit=COMMIT, run_id=RUN, run_attempt=ATTEMPT,
                         run_url=RUN_URL, packaged_jar_sha256=JAR_SHA,
@@ -111,7 +121,7 @@ for case in CASES:
         sound = get(directory / 'sound-observations.json')
         events = sound.get('events', [])
         samples = sound.get('samples', [])
-        native_event = 'cobblemon:battle.' + ('pvw' if case == 'wild-flee' else 'pvp') + '.default'
+        native_event = 'cobblemon:battle.' + ('pvw' if case == 'wild-flee' else 'pvn' if case == 'trainer-forfeit' else 'pvp') + '.default'
         battle_events = [event for event in events if event.get('role') == 'battle' and event.get('kind') == 'PlayStreamingSourceEvent']
         returning = [event for event in events if event.get('role') == 'ambient'
                      and event.get('kind') == 'PlayStreamingSourceEvent' and event.get('battleSourceEventsObserved', 0) > 0]
@@ -160,11 +170,20 @@ for case in CASES:
                 and ended.get('endResult') == expected_result and ended.get('ended') is True
                 and identities.get('success') is True and identities.get('admin_stop_used') is False
                 and identities.get('direct_battle_state_mutation') is False
-                and ended.get('isPvW' if case == 'wild-flee' else 'isPvP') is True)
+                and ended.get('isPvW' if case == 'wild-flee' else 'isPvN' if case == 'trainer-forfeit' else 'isPvP') is True)
+    if TRAINER:
+        invoked = get(case_dir / 'server/trainer-binding-invoked.json')
+        registered_server = get(case_dir / 'server/trainer-binding-registration.json')
+        registered_client = get(case_dir / 'primary/trainer-binding-registration.json')
+        verified = (verified and registered_server.get('success') is True and registered_client.get('success') is True
+                    and invoked.get('success') is True and invoked.get('invocations') == 1
+                    and invoked.get('nativeNpcInteraction') is True and invoked.get('nativeClientPacketDispatch') is True
+                    and invoked.get('battleId') == begun.get('battleId') == ended.get('battleId')
+                    and {actor['type'] for actor in begun.get('nativeActors', [])} == {'PLAYER', 'NPC'})
     case_reviews.append({'case': case, 'success': verified, 'end_result': ended.get('endResult'),
                          'clients': client_reviews, 'server_timing': get(case_dir / 'server/server-timing.json')})
 
-trainer = get(NATIVE / 'trainer-capability.json')
+trainer = get(NATIVE / ('trainer-binding.json' if TRAINER else 'trainer-capability.json'))
 if summary.get('success') is True:
     if not all(item['success'] for item in case_reviews):
         problems.append('Batch claims success without every supported native case verified')
@@ -172,7 +191,10 @@ if summary.get('success') is True:
             or str(summary.get('run_id')) != RUN or summary.get('packaged_jar_sha256') != JAR_SHA
             or summary.get('private_recordings_used') is not False):
         problems.append('Successful batch provenance/private-audio scope differs')
-    if trainer.get('supported_by_existing_fixture') is not False:
+    if TRAINER:
+        if trainer.get('verified') is not True or trainer.get('jar_sha256') != JAR_SHA or trainer.get('harness_commit') != COMMIT:
+            problems.append('Supported trainer NPC binding verification or provenance is missing')
+    elif trainer.get('supported_by_existing_fixture') is not False:
         problems.append('Missing explicit trainer eligibility scope')
 
 forbidden = {'.mp3', '.ogg', '.wav', '.flac', '.m4a', '.zip', '.7z', '.rar', '.exe', '.dll', '.so',
@@ -209,19 +231,21 @@ index = {
     'new_capture_count': sum(entry['status'] == 'captured' and not entry['reused_from_prior_run'] for entry in captures),
     'reused_capture_count': sum(entry['status'] == 'captured' and entry['reused_from_prior_run'] for entry in captures),
     'captures': captures, 'focused_tests_reused': 5, 'focused_tests_run_id': '46833256843',
-    'historical_beta2_tests_reused': 78, 'wild_victory_reused_from_run': BASELINE_RUN,
+    'historical_beta2_tests_reused': 78, 'wild_victory_reused_from_run': '46834333650', 'wild_and_pvp_reused_from_run': BASELINE_RUN if TRAINER else None,
     'runtime_result': 'build/ci/battle-cases/all-results.json', 'dependencies': summary.get('dependencies', []),
     'privacy_scope_files_checked': checked, 'upload_scope_safe': not privacy_problems, 'problems': problems,
     'headless_checks': [
         {'scenario': 'Native registry/end result and independent source/channel review', 'screenshot': None,
          'evidence': 'battle-cases/<case>/<role>/independent-audio-review.json and server/server-battle-ended.json',
          'scope': 'No screenshot; context screenshots are separate and cannot prove audible playback or exclusivity.'},
-        {'scenario': 'Exact dependency trainer eligibility', 'screenshot': None, 'evidence': 'battle-cases/trainer-capability.json',
-         'scope': 'No screenshot; source/binary inspection is not a trainer battle pass.'},
+        {'scenario': 'Supported NPC API binding and native packet dispatch' if TRAINER else 'Exact dependency trainer eligibility',
+         'screenshot': None, 'evidence': 'battle-cases/trainer-binding.json' if TRAINER else 'battle-cases/trainer-capability.json',
+         'scope': 'No screenshot; API registration, native interaction stack and server battle identity are nonvisual records.' if TRAINER else 'No screenshot; source/binary inspection is not a trainer battle pass.'},
         {'scenario': 'Exact JAR hashes, retained originals and five completed candidate tests', 'screenshot': None,
-         'evidence': 'reused-native-cases.json, archive-audit.json and retained test reports',
+         'evidence': ('reused-trainer.json' if TRAINER else 'reused-native-cases.json') + ', archive-audit.json and retained test reports',
          'scope': 'No screenshot; previous results retain their original test runs and were not rerun.'},
     ],
+    'historical_visual_limits': reused.get('historical_visual_limits', []),
     'limitations': summary.get('limitations', ['Incomplete runtime; inspect original per-case results/logs.']),
 }
 write(OUT / 'evidence-index.json', index)
@@ -230,11 +254,11 @@ lines = ['# CRMP beta.3 native exit evidence', '',
          f'- Exact JAR: `{JAR_NAME}` ({JAR_BYTES} bytes)', f'- SHA-256: `{JAR_SHA}`',
          f'- Product commit: `{SOURCE}`', f'- Separate harness commit: `{COMMIT}`',
          f'- Supported native cases verified: `{index["runtime_success"]}`', '',
-         'The candidate was reused unchanged. Completed wild victory, title/default/reload and focused tests were not rerun. Every new client/server loads the exact packaged candidate; only the separate observer/input driver is compiled here.', '',
+         'The candidate was reused unchanged. Completed wild victory/flee, PvP (when retained), title/default/reload and focused tests were not rerun. Every new client/server loads the exact packaged candidate; only the separate observer/input driver and explicitly selected fixture binding are compiled here.', '',
          '## Native cases', '', '| Case | Verified | Native result | Actual clients |', '|---|---|---|---|']
 for review in case_reviews:
     lines.append(f'| {review["case"]} | {review["success"]} | {review["end_result"]} | ' + ', '.join(r['role'] for r in review['clients']) + ' |')
-lines += ['', 'Trainer is **not exercised**: see [exact fixture eligibility](battle-cases/trainer-capability.json). No trainer addon/API adapter is substituted. A missing trainer battle is not an audio pass.', '',
+lines += ['', ('The newly authorized trainer fixture uses [supported exact-version NPC API binding evidence](battle-cases/trainer-binding.json). Normal right-click packet dispatch starts a native player/NPC battle; native Forfeit ends it. The binding is separate from the unchanged production JAR.' if TRAINER else 'Trainer is **not exercised**: see [exact fixture eligibility](battle-cases/trainer-capability.json). No trainer addon/API adapter is substituted. A missing trainer battle is not an audio pass.'), '',
           '## New original screenshots', '', '| Scenario | Original PNG | Paired result |', '|---|---|---|']
 for entry in captures:
     if entry['reused_from_prior_run']:
@@ -244,11 +268,12 @@ for entry in captures:
     lines.append('| ' + entry['checkpoint'] + ' | ' + shot + ' | ' + result + ' |')
 lines += ['', 'Original framebuffers show real UI/world context. Independent channel reviews establish no-overlap/current-track assertions; OpenAL uses a null output device and no human heard these runs.', '',
           '## Retained originals', '',
-          f'All 43 previous captures retain their original run/source/hash, including historical failure captures. See [original evidence](reused-battle-{BASELINE_RUN}/build/ci/EVIDENCE.md) and the relocated paths in this run\'s `evidence-index.json`.', '',
+          f'All {BASELINE_CAPTURES} previous captures retain their original run/source/hash, including historical failures and limited early frames. See [original evidence]({reused.get("preserved_directory", "").removeprefix("build/ci/")}/build/ci/EVIDENCE.md) and the relocated paths in this run\'s `evidence-index.json`.', '',
           '## Nonvisual evidence', '']
 for item in index['headless_checks']:
     lines.append('- **' + item['scenario'] + ': no screenshot.** ' + item['scope'] + ' Evidence: `' + item['evidence'] + '`.')
 lines += ['', '## Scope and remaining gaps', ''] + ['- ' + note for note in index['limitations']]
+lines += ['- Preserved visual limitation: ' + note for note in index['historical_visual_limits']]
 if problems:
     lines += ['', '## Evidence problems', ''] + ['- ' + issue for issue in problems]
 if not index['runtime_success']:
@@ -258,6 +283,6 @@ if os.environ.get('GITHUB_STEP_SUMMARY'):
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
         output.write(f'\n## Native exits on exact beta.3\n\nArtifact `{ARTIFACT}`; supported cases verified: `{index["runtime_success"]}`. '
                      f'Original new captures: {index["new_capture_count"]}; preserved: {index["reused_capture_count"]}. '
-                     'Trainer eligibility gap is explicit; see `build/ci/EVIDENCE.md`.\n')
+                     + ('Supported trainer binding and retained visual limits are explicit; see `build/ci/EVIDENCE.md`.\n' if TRAINER else 'Trainer eligibility gap is explicit; see `build/ci/EVIDENCE.md`.\n'))
 if problems:
     raise SystemExit('\n'.join(problems))

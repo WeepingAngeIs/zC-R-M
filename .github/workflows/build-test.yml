@@ -18,16 +18,17 @@ jobs:
       LIBGL_ALWAYS_SOFTWARE: 'true'
       ALSOFT_DRIVERS: 'null'
       CRMP_RESUME_PLAYLIST: ${{ contains(github.event.head_commit.message, '[resume-playlist]') && 'true' || 'false' }}
-      CRMP_BATTLE_ONLY: ${{ (contains(github.event.head_commit.message, '[battle-only]') || contains(github.event.head_commit.message, '[battle-fix]') || contains(github.event.head_commit.message, '[battle-fix-resume]') || contains(github.event.head_commit.message, '[battle-cases]')) && 'true' || 'false' }}
+      CRMP_BATTLE_ONLY: ${{ (contains(github.event.head_commit.message, '[battle-only]') || contains(github.event.head_commit.message, '[battle-fix]') || contains(github.event.head_commit.message, '[battle-fix-resume]') || contains(github.event.head_commit.message, '[battle-cases]') || contains(github.event.head_commit.message, '[trainer-battle]')) && 'true' || 'false' }}
       CRMP_BATTLE_FIX: ${{ (contains(github.event.head_commit.message, '[battle-fix]') || contains(github.event.head_commit.message, '[battle-fix-resume]')) && 'true' || 'false' }}
       CRMP_BATTLE_FIX_RESUME: ${{ contains(github.event.head_commit.message, '[battle-fix-resume]') && 'true' || 'false' }}
       CRMP_BATTLE_CASES: ${{ contains(github.event.head_commit.message, '[battle-cases]') && 'true' || 'false' }}
+      CRMP_TRAINER_ONLY: ${{ contains(github.event.head_commit.message, '[trainer-battle]') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Reuse latest green beta.2 artifact for real battle verification
-        if: env.CRMP_BATTLE_ONLY == 'true' && env.CRMP_BATTLE_FIX != 'true' && env.CRMP_BATTLE_CASES != 'true'
+        if: env.CRMP_BATTLE_ONLY == 'true' && env.CRMP_BATTLE_FIX != 'true' && env.CRMP_BATTLE_CASES != 'true' && env.CRMP_TRAINER_ONLY != 'true'
         uses: actions/download-artifact@v4
         with:
           artifact-ids: '15535283061'
@@ -36,7 +37,7 @@ jobs:
           path: build/reuse/beta2
           merge-multiple: true
       - name: Verify unchanged beta.2 binary and retain prior green evidence
-        if: env.CRMP_BATTLE_ONLY == 'true' && env.CRMP_BATTLE_FIX != 'true' && env.CRMP_BATTLE_CASES != 'true'
+        if: env.CRMP_BATTLE_ONLY == 'true' && env.CRMP_BATTLE_FIX != 'true' && env.CRMP_BATTLE_CASES != 'true' && env.CRMP_TRAINER_ONLY != 'true'
         run: python3 scripts/prepare_battle_resume.py
       - name: Reuse the completed real-battle trace and original captures
         if: env.CRMP_BATTLE_FIX == 'true' && env.CRMP_BATTLE_FIX_RESUME != 'true'
@@ -74,6 +75,18 @@ jobs:
       - name: Verify exact beta.3 and retain 43 original captures without repeating passes
         if: env.CRMP_BATTLE_CASES == 'true'
         run: python3 scripts/prepare_battle_cases.py
+      - name: Reuse exact beta.3 and green wild and PvP exit evidence
+        if: env.CRMP_TRAINER_ONLY == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15588619998'
+          run-id: '46850547033'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build/reuse/trainer-baseline
+          merge-multiple: true
+      - name: Retain 62 original captures and completed native cases without rerunning
+        if: env.CRMP_TRAINER_ONLY == 'true'
+        run: python3 scripts/prepare_trainer_battle.py
       - name: Reuse pinned completed build and regression evidence
         if: env.CRMP_RESUME_PLAYLIST == 'true'
         uses: actions/download-artifact@v4
@@ -118,11 +131,14 @@ jobs:
         if: env.CRMP_BATTLE_ONLY != 'true'
         run: python3 scripts/playlist_smoke.py
       - name: Actual Cobblemon battle and ambient return on the exact packaged JAR
-        if: env.CRMP_BATTLE_ONLY == 'true' && env.CRMP_BATTLE_CASES != 'true'
+        if: env.CRMP_BATTLE_ONLY == 'true' && env.CRMP_BATTLE_CASES != 'true' && env.CRMP_TRAINER_ONLY != 'true'
         run: python3 scripts/battle_smoke.py
       - name: Native wild flee and two-client PvP transitions on the unchanged exact JAR
         if: env.CRMP_BATTLE_CASES == 'true'
         run: python3 scripts/battle_cases.py
+      - name: Native trainer interaction and Forfeit exit on the unchanged exact JAR
+        if: env.CRMP_TRAINER_ONLY == 'true'
+        run: python3 scripts/trainer_battle.py
       - name: Archive audit
         if: always() && env.CRMP_BATTLE_ONLY != 'true'
         run: python3 scripts/audit_jar.py
@@ -131,14 +147,18 @@ jobs:
         run: python3 scripts/index_evidence.py
       - name: Index real battle captures with reused evidence provenance
         id: battle-evidence
-        if: always() && env.CRMP_BATTLE_ONLY == 'true' && env.CRMP_BATTLE_CASES != 'true'
+        if: always() && env.CRMP_BATTLE_ONLY == 'true' && env.CRMP_BATTLE_CASES != 'true' && env.CRMP_TRAINER_ONLY != 'true'
         run: python3 scripts/index_battle_evidence.py
       - name: Index native exits and original participant screenshots with prior evidence
         id: battle-case-evidence
         if: always() && env.CRMP_BATTLE_CASES == 'true'
         run: python3 scripts/index_battle_cases.py
+      - name: Index trainer exit and original rendered frames with retained native cases
+        id: trainer-evidence
+        if: always() && env.CRMP_TRAINER_ONLY == 'true'
+        run: python3 scripts/index_battle_cases.py
       - name: Upload exact test artifact and evidence
-        if: always() && (env.CRMP_BATTLE_ONLY != 'true' || steps.battle-evidence.outputs.upload_safe == 'true' || steps.battle-case-evidence.outputs.upload_safe == 'true')
+        if: always() && (env.CRMP_BATTLE_ONLY != 'true' || steps.battle-evidence.outputs.upload_safe == 'true' || steps.battle-case-evidence.outputs.upload_safe == 'true' || steps.trainer-evidence.outputs.upload_safe == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: crmp-evidence-${{ github.run_id }}-${{ github.run_attempt }}
