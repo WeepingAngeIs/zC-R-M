@@ -1,5 +1,18 @@
 # Verification scope
 
+## Exact beta.5: one normal Disconnect and same-server rejoin
+
+**Prepared continuation; awaiting hosted execution.** No new product build or gameplay change. The `[rejoin]` route reuses beta.5 from product commit `350c83ff9ea3bbd3caf153997db3941fbf85f352`, 951,207 bytes, SHA-256 `8563feffb12b99e8fd503e1c241afe7e00781777074b63eacbfdecfefdef2291`. It retains all 87 original PNGs and raw results from successful run `46951028324` (artifact `15645086533`), including the already-proven default/UI switch and historical portal/trainer/wild/PvP evidence. Those exercises are not repeated.
+
+Only the separate input/observer fixture is compiled on standard free `ubuntu-24.04` Actions. Production source, runtime dependency pins, synthetic fixture generator and packaged JAR are gated unchanged. Minecraft 1.21.1, NeoForge 21.1.249, Java 21, Cobblemon 1.8.4+1.21.1 (`xsVHrAsY`) and KFF 5.13.0 (`9ZlVvei8`) retain their approved exact sizes/hashes and live official metadata checks.
+
+The native path is Escape → Disconnect → Direct Connection → `127.0.0.1:25565` → Join Server, within one client process and one unchanged dedicated server. Read-only client/server connection events must confirm one logout and two logins. Actual sound requests, uniquely identified source owners, and OpenAL state/gain on the sound executor must show the old daytime-plains `crmp_local:pewter` voice stopped at the logout barrier, no old paused/playing voice while disconnected, and exactly one fresh intended source after rejoin in the same biome/time. The resumed source is observed for at least 100 client ticks (at least 80 actual gameplay playing samples), before the eight-second fixture naturally ends. Duplicate/overlapping, stale, fallback and vanilla music fail the check; independent menu music is allowed outside the world. No observer changes production music state.
+
+Five new unchanged framebuffer captures are planned: before disconnect, native Disconnect control, disconnected multiplayer screen, native same-server Direct Connection form, and resumed gameplay. Each waits for three completed rendered frames and records the exact product, observer commit, run and PNG hash. Audio, server and timing assertions have **no screenshot**; the raw trace and independent review establish those claims. One named `crmp-evidence-<run>-<attempt>` artifact consolidates exact JAR, all originals, logs and results, while excluding generated audio/fixture ZIPs, dependency JARs, worlds/player files and credentials.
+
+Only approved original CC0 synthetic short tones are used. This checks one normal reconnect, not forced kicks, network failures, server restarts, reconnect stress, Anya's private recordings, the full Unyielding/FancyMenu stack, physical audio output or human listening. Until an actual successful run is recorded, no disconnect/rejoin pass is claimed.
+
+
 All compilation and test execution are restricted to the repository's free, standard GitHub-hosted Ubuntu runner, using Minecraft 1.21.1, NeoForge 21.1.249 and Java 21. The runtime scripts refuse a local invocation. No existing player instance, server, or world is used.
 
 The checks below are configured verification gates. Completed and pending coverage must be distinguished using the specific run and result. Use the commit, run, exact JAR checksum and successful steps in the resulting artifact to establish coverage. A failed run may upload partial diagnostic evidence.
