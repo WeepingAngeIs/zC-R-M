@@ -41,8 +41,9 @@ import org.lwjgl.glfw.GLFW;
 @EventBusSubscriber(modid = "crmp_probe", value = Dist.CLIENT)
 public final class UiVisibilitySmoke {
     private static final boolean ENABLED = Boolean.getBoolean("crmp.uiVisibility");
+    private static final boolean PLAYBACK = Boolean.getBoolean("crmp.uiPlayback");
     private static final Path OUT = Path.of(System.getenv().getOrDefault("CRMP_UI_OUTPUT", "build/ci/disabled"));
-    private static final String PREFIX = "build/ci/ui/client/";
+    private static final String PREFIX = PLAYBACK ? "build/ci/ui-playback/client/" : "build/ci/ui/client/";
     private static final String EXPECTED_JAR = System.getenv("CRMP_BATTLE_JAR_SHA256");
     private static final String PRODUCT_COMMIT = System.getenv("CRMP_BATTLE_JAR_SOURCE_COMMIT");
     private static final String[] BUTTONS = {"Automatic", "Unyielding (local ZIP)", "Standalone fallback", "Custom JSON", "Server preset", "Done"};
@@ -67,6 +68,7 @@ public final class UiVisibilitySmoke {
             if (packagedRuntime == null) verifyPackagedRuntime();
             require(ticks < 12000 && ticks - phaseTick < 1800, "UI timeout at phase " + phase + " screen " + screenName());
             worldTicks = mc.player != null && mc.level != null && mc.screen == null && mc.getOverlay() == null ? worldTicks + 1 : 0;
+            if (PLAYBACK) UiPlaybackAudio.observe(ticks, phase, worldTicks > 0);
             if (pending != null) return;
             switch (phase) {
                 case 0 -> {
@@ -82,6 +84,13 @@ public final class UiVisibilitySmoke {
                 }
                 case 2 -> {
                     if (worldTicks < 20 || ticks - phaseTick < 20) return;
+                    if (PLAYBACK) {
+                        require(mc.level.dimension().location().toString().equals("minecraft:overworld")
+                                && mc.level.getBiome(mc.player.blockPosition()).unwrapKey().orElseThrow().location().toString().equals("minecraft:plains")
+                                && Math.floorMod(mc.level.getDayTime(), 24000) == 6000, "Expected ordinary daytime plains fixture");
+                        require(selected("auto") && "unyielding".equals(ClientRuntime.diagnostics().get("resolvedPreset")), "Wrong initial preset");
+                        if (!UiPlaybackAudio.baselineReady()) return;
+                    }
                     require(mc.getWindow().getWidth() == (size == 0 ? 1280 : 854)
                             && mc.getWindow().getHeight() == (size == 0 ? 720 : 480), "Unexpected framebuffer dimensions");
                     require(mc.getWindow().getGuiScaledWidth() == (size == 0 ? 640 : 427)
@@ -121,11 +130,19 @@ public final class UiVisibilitySmoke {
                     if (mc.screen instanceof PresetScreen && ticks - phaseTick >= 15) {
                         cursor(8, 8); validateLayout();
                         if (!captureReady(label("settings"), "CRMP's " + scale() + " in-world configuration opened through native Mods / Config")) return;
+                        if (PLAYBACK) UiPlaybackAudio.choiceRequested();
                         click(button("Standalone fallback")); next(8);
                     }
                 }
                 case 8 -> {
                     if (selected("standalone") && ticks - phaseTick >= 15) {
+                        if (PLAYBACK) {
+                            require("standalone".equals(ClientRuntime.diagnostics().get("resolvedPreset")), "Preset choice has not resolved");
+                            if (!UiPlaybackAudio.chosenReady()) return;
+                            cursor(8, 8);
+                            if (!captureReady(label("selected"), "Native Standalone fallback choice with its actual chosen channel playing")) return;
+                            click(button("Done")); next(14); break;
+                        }
                         input("selection observed", "standalone from mouse click", true);
                         click(button("Automatic")); tabOrder.clear(); tabSteps = 0; next(9);
                     }
@@ -176,6 +193,15 @@ public final class UiVisibilitySmoke {
                 }
                 case 16 -> {
                     if (worldTicks >= 20 && ClientRuntime.isVoicePlaying()) {
+                        if (PLAYBACK) {
+                            require(selected("standalone") && "standalone".equals(ClientRuntime.diagnostics().get("resolvedPreset"))
+                                    && "crmp:explore".equals(ClientRuntime.currentSoundId()), "Chosen playback did not persist into gameplay");
+                            if (!UiPlaybackAudio.returnedReady()) return;
+                            if (!captureReady("playback-return", "Gameplay after the UI choice; paired trace verifies only the selected Standalone channel")) return;
+                            input("return to world", "Done, Escape, Escape; Standalone remains selected", true);
+                            UiPlaybackAudio.write(OUT, packagedRuntime, true);
+                            mark("finished", null); finished = true; mc.stop(); break;
+                        }
                         input("return to world", "Done, Escape, Escape", true);
                         if (size == 0) {
                             size = 1;
@@ -311,14 +337,23 @@ public final class UiVisibilitySmoke {
         data.put("sourceCommit", PRODUCT_COMMIT); data.put("harnessCommit", System.getenv("GITHUB_SHA"));
         data.put("runId", System.getenv("GITHUB_RUN_ID")); data.put("runAttempt", System.getenv("GITHUB_RUN_ATTEMPT"));
         data.put("packagedRuntime", packagedRuntime); data.put("privateRecordingsUsed", false);
-        data.put("scope", "Native Mods/Config entry, native widget mouse/keyboard dispatch, real rendered world. UI scope only; no portal or battle rerun.");
+        data.put("scope", PLAYBACK
+                ? "One native Standalone fallback choice during biome playback, then gameplay; channel claims require sound-observations.json. No portal/battle/GUI-size matrix rerun."
+                : "Native Mods/Config entry, native widget mouse/keyboard dispatch, real rendered world. UI scope only; no portal or battle rerun.");
+        if (PLAYBACK) {
+            data.put("audioObservation", UiPlaybackAudio.summary());
+            data.put("dimension", mc.level == null ? "" : mc.level.dimension().location().toString());
+            data.put("biome", mc.level == null || mc.player == null ? "" : mc.level.getBiome(mc.player.blockPosition()).unwrapKey().orElseThrow().location().toString());
+            data.put("dayTime", mc.level == null ? -1 : mc.level.getDayTime());
+        }
         if (mc.screen instanceof PresetScreen) data.put("widgets", buttons().stream().map(b -> Map.of("label", b.getMessage().getString(), "x", b.getX(), "y", b.getY(), "width", b.getWidth(), "height", b.getHeight(), "active", b.active)).toList());
         if (scenario != null) data.put("screenshot", screenshot(name, scenario));
         Files.createDirectories(OUT); Files.writeString(OUT.resolve(name + ".json"), new GsonBuilder().setPrettyPrinting().create().toJson(data) + "\n");
         System.out.println("CRMP_UI " + name + " phase=" + phase + " screen=" + screenName());
     }
     private static void fail(Throwable error) {
-        try { mark("failure", "Actual client framebuffer at UI verification failure");
+        try { if (PLAYBACK) UiPlaybackAudio.write(OUT, packagedRuntime, false);
+            mark("failure", "Actual client framebuffer at UI verification failure");
             Files.writeString(OUT.resolve("error.txt"), error.toString() + "\n"); }
         catch (Exception nested) { error.addSuppressed(nested); }
         error.printStackTrace(); finished = true; Minecraft.getInstance().stop();
