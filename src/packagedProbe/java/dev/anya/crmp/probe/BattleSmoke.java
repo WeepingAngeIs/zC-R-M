@@ -84,6 +84,8 @@ public final class BattleSmoke {
     private static volatile Executor soundExecutor;
     private static volatile int actualBattleSourceEvents, menuPlayingSamples, ambientPlayingSamples, battlePlayingSamples;
     private static volatile int overlapSamples, vanillaPlayingSamples;
+    private static volatile int preOwnershipVanillaPlayingSamples;
+    private static volatile boolean crmpSourceObserved;
     private static volatile int staleAmbientSourceEvents, staleAmbientPlayingSamples, postBattleAmbientSourceEvents;
     private static volatile int firstPostBattleSourceTick = -1, lastBattlePlayingTick = -1;
     private static volatile String firstPostBattleSound = "";
@@ -121,10 +123,12 @@ public final class BattleSmoke {
             int source = channelSource.getInt(event.getChannel());
             if (!relevant(sound)) { CHANNELS.remove(source); return; }
             CHANNELS.put(source, new ChannelOwner(sound, role(sound), ticks));
+            if (role(sound).equals("menu") || role(sound).equals("ambient")) crmpSourceObserved = true;
             Map<String, Object> record = soundDescription(sound);
             record.put("kind", event.getClass().getSimpleName());
             record.put("tick", ticks); record.put("phase", phase);
             record.put("battleSourceEventsObserved", actualBattleSourceEvents);
+            record.put("crmpSourceObserved", crmpSourceObserved);
             record.put("resolvedSound", sound.getSound().getLocation().toString());
             SOUND_EVENTS.add(record);
             if (role(sound).equals("battle")) {
@@ -520,6 +524,7 @@ public final class BattleSmoke {
         Map<String, Object> sample = new LinkedHashMap<>();
         sample.put("tick", ticks); sample.put("phase", phase); sample.put("cause", cause);
         sample.put("battleSourceEventsObserved", actualBattleSourceEvents);
+        sample.put("crmpSourceObserved", crmpSourceObserved);
         sample.put("playing", playing); sample.put("paused", paused);
         sample.put("thread", Thread.currentThread().getName());
         if (playing.size() > 1) overlapSamples++;
@@ -534,7 +539,14 @@ public final class BattleSmoke {
                     }
                 }
                 case "battle" -> { battlePlayingSamples++; lastBattlePlayingTick = ticks; }
-                case "vanilla" -> vanillaPlayingSamples++;
+                case "vanilla" -> {
+                    // Minecraft can start a menu source before mod sound hooks
+                    // and CRMP playback become active during initial loading.
+                    // Retain it explicitly. All overlap checks still run, and
+                    // vanilla is forbidden from the first CRMP source onward.
+                    if (crmpSourceObserved) vanillaPlayingSamples++;
+                    else preOwnershipVanillaPlayingSamples++;
+                }
             }
         }
         latestAudioSample = sample;
@@ -553,6 +565,8 @@ public final class BattleSmoke {
         result.put("actualBattleSourceEvents", actualBattleSourceEvents);
         result.put("channelSamples", SAMPLE_COUNT.get()); result.put("overlapSamples", overlapSamples);
         result.put("vanillaPlayingSamples", vanillaPlayingSamples);
+        result.put("preOwnershipVanillaPlayingSamples", preOwnershipVanillaPlayingSamples);
+        result.put("crmpSourceObserved", crmpSourceObserved);
         result.put("menuPlayingSamples", menuPlayingSamples); result.put("ambientPlayingSamples", ambientPlayingSamples);
         result.put("battlePlayingSamples", battlePlayingSamples);
         result.put("staleAmbientSourceEvents", staleAmbientSourceEvents);

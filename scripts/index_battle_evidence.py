@@ -15,12 +15,13 @@ OUT = ROOT / 'build/ci'
 BATTLE = OUT / 'battle'
 OUT.mkdir(parents=True, exist_ok=True)
 FIX = os.environ.get('CRMP_BATTLE_FIX') == 'true'
-SOURCE = os.environ['GITHUB_SHA'] if FIX else 'fb86ebd759ea110932e7a0641b84aa5d00a14d11'
+RESUME = os.environ.get('CRMP_BATTLE_FIX_RESUME') == 'true'
+SOURCE = '60128be9aeade136d8dbe5ab55cb435e77d27312' if RESUME else os.environ['GITHUB_SHA'] if FIX else 'fb86ebd759ea110932e7a0641b84aa5d00a14d11'
 JAR_NAME = 'cobblemon-reactive-music-presets-0.1.0-beta.3.jar' if FIX else 'cobblemon-reactive-music-presets-0.1.0-beta.2.jar'
-JAR_SHA256 = 'ff450e9f8a81cb6d1fb080cf37f179e2d3b4b193ce4ff6efe0888cde248b2c04'
+JAR_SHA256 = 'a35dbe21cc479a8783d5bffcbc52b24e850c4623d5948df02dbac782d8905e80' if RESUME else 'ff450e9f8a81cb6d1fb080cf37f179e2d3b4b193ce4ff6efe0888cde248b2c04'
 JAR_BYTES = 950141
-BASELINE_RUN = '46809511208' if FIX else '46736208923'
-BASELINE_SHOTS = 34 if FIX else 26
+BASELINE_RUN = '46833256843' if RESUME else '46809511208' if FIX else '46736208923'
+BASELINE_SHOTS = 35 if RESUME else 34 if FIX else 26
 COMMIT = os.environ['GITHUB_SHA']
 RUN = os.environ['GITHUB_RUN_ID']
 ATTEMPT = os.environ['GITHUB_RUN_ATTEMPT']
@@ -77,7 +78,7 @@ summary = read_json(BATTLE / 'runtime-result.json', {'success': False})
 finished = read_json(BATTLE / 'battle-finished.json', {})
 sound = read_json(BATTLE / 'sound-observations.json', {})
 if not reused.get('success') or reused.get('jar_sha256') != JAR_SHA256:
-    problems.append('No verified pinned beta.2 reuse record is available.')
+    problems.append('No verified pinned previous-evidence reuse record is available.')
 if FIX:
     audit = read_json(OUT / 'archive-audit.json', [])
     JAR_SHA256 = None
@@ -193,10 +194,15 @@ if FIX:
             stale_samples = [sample for sample in sound.get('samples', []) if sample.get('battleSourceEventsObserved', 0) > 0
                              and any(item.get('role') == 'ambient' and item.get('sound') != 'crmp_local:plains_night'
                                      for item in sample.get('playing', []))]
+            vanilla_after_ownership = [sample for sample in sound.get('samples', [])
+                if sample.get('crmpSourceObserved') is True
+                and any(item.get('role') == 'vanilla' for item in sample.get('playing', []))]
+            overlapping = [sample for sample in sound.get('samples', []) if len(sample.get('playing', [])) > 1]
             regression_verified = (bool(returning) and not stale_sources and not stale_samples
                 and sound.get('staleAmbientSourceEvents') == 0 and sound.get('staleAmbientPlayingSamples') == 0
                 and sound.get('firstPostBattleSound') == 'crmp_local:plains_night'
-                and sound.get('overlapSamples') == 0 and sound.get('vanillaPlayingSamples') == 0)
+                and sound.get('overlapSamples') == 0 and sound.get('vanillaPlayingSamples') == 0
+                and not overlapping and not vanilla_after_ownership)
             if not regression_verified:
                 problems.append('Independent source/channel review detected a stale return or missing strict regression coverage.')
             report = {
@@ -207,6 +213,8 @@ if FIX:
                 'gap_ticks': returning[0]['tick'] - last_battle if returning else None,
                 'stale_ambient_source_events': len(stale_sources), 'stale_ambient_playing_samples': len(stale_samples),
                 'overlap_samples': sound.get('overlapSamples'), 'channel_samples': sound.get('channelSamples'),
+                'vanilla_playing_samples_after_crmp_source': len(vanilla_after_ownership),
+                'pre_ownership_vanilla_playing_samples': sound.get('preOwnershipVanillaPlayingSamples', 0),
                 'previous_regression': read_json(OUT / 'baseline-regression.json', {}),
                 'screenshot': None,
                 'scope': 'Independent review of actual hosted source events and channel samples; no screenshot or human listening proves this assertion.',
@@ -266,9 +274,12 @@ headless = [
 ]
 if FIX:
     headless += [
-        {'scenario': 'Five focused interruption and boundary tests on this candidate',
+        {'scenario': 'Five focused interruption and boundary tests on this candidate' + (' (reused unchanged)' if RESUME else ''),
          'evidence': ['build/test-results/test/', 'build/reports/tests/test/'],
-         'reason': 'JUnit results have no graphical screen; unrelated previously completed tests were not repeated.'},
+         'reason': 'JUnit results have no graphical screen. ' + ('These exact-candidate passes are retained from run 46833256843 without rerunning them.' if RESUME else 'Unrelated previously completed tests were not repeated.'),
+         'reused_from_prior_run': RESUME,
+         'source_commit': SOURCE, 'run_id': '46833256843' if RESUME else RUN,
+         'run_url': 'https://github.com/WeepingAngeIs/zC-R-M/actions/runs/46833256843' if RESUME else RUN_URL},
         {'scenario': 'Strict current-context return and zero stale source or playing channel',
          'evidence': ['build/ci/battle/return-regression.json', 'build/ci/battle/sound-observations.json',
                       'build/ci/baseline-regression.json'],
@@ -283,10 +294,12 @@ index = {
     'artifact_name': ARTIFACT_NAME, 'source_commit': SOURCE, 'harness_commit': COMMIT,
     'run_id': RUN, 'run_attempt': ATTEMPT, 'run_url': RUN_URL,
     'tested_jar': {'file': 'build/libs/' + JAR_NAME, 'sha256': JAR_SHA256, 'bytes': JAR_BYTES,
-                   'source_commit': SOURCE, 'rebuilt_in_this_run': FIX},
+                   'source_commit': SOURCE, 'rebuilt_in_this_run': FIX and not RESUME},
     'runtime_success': summary.get('success') is True and finished.get('success') is True and regression_verified,
     'return_regression_verified': regression_verified if FIX else None,
     'focused_tests_passed': focused_tests if FIX and focused_tests == 5 and not (failures or errors or skipped) else None,
+    'focused_tests_reused': RESUME,
+    'focused_tests_run_id': '46833256843' if RESUME else RUN if FIX else None,
     'runtime_result': 'build/ci/battle/runtime-result.json',
     'screenshots_complete': not missing and not problems,
     'new_capture_count': sum(entry['status'] == 'captured' and not entry['reused_from_prior_run'] for entry in captures),
@@ -298,10 +311,12 @@ index = {
     'upload_scope_safe': not privacy_problems,
     'problems': problems,
     'scope': [
-        ('Production beta.3 was built and audited in this free hosted run. The only production behavior change discards suspended ambient selection when external music takes ownership.'
+        ('Production beta.3, its audit and five passing focused tests are reused unchanged from run 46833256843; only the separate observer/driver changed in this continuation.' if RESUME
+         else 'Production beta.3 was built and audited in this free hosted run. The only production behavior change discards suspended ambient selection when external music takes ownership.'
          if FIX else 'Production beta.2 is the unchanged previously delivered JAR; only the hosted test harness changed.'),
         'New screenshots are original full Minecraft framebuffers from this real Cobblemon client run. Older captures retain their original runs, commits and checksums.',
-        f'The prior {BASELINE_SHOTS} captures, 78 passing unit tests and completed regression/playlist checks were preserved as historical beta.2 evidence. They were not rerun or relabeled as new-candidate passes.',
+        f'The {BASELINE_SHOTS} prior captures are unchanged and retain their own run/source labels. The earlier 78 unit tests and completed regression/playlist checks remain historical beta.2 evidence, not new-candidate passes.',
+        'Any vanilla menu playback before the first CRMP source is retained separately. Zero-overlap assertions apply throughout; vanilla is forbidden from the first CRMP source onward.',
         'Exact Unyielding rule data is distinct from audio: hosted MP3/Ogg fixtures are newly synthesized short test tones without private recordings.',
         'No hearing, decoding or playback claim for Anya\'s actual local recordings follows from fixture results.',
         'OpenAL null audio driver: there was no human listening or physical speaker/microphone check.',
@@ -319,7 +334,8 @@ lines = [f'# CRMP {version} real Cobblemon battle evidence', '',
          f'- Exact JAR: `{JAR_NAME}` ({JAR_BYTES} bytes)', f'- JAR SHA-256: `{JAR_SHA256}`',
          f'- Battle runtime completed: `{index["runtime_success"]}`',
          f'- Required original captures complete: `{index["screenshots_complete"]}`', '',
-         ('The new beta.3 candidate was built on the free hosted runner and loaded as the exact packaged JAR in both client and server. Five focused tests accompany the real battle regression; prior beta.2 evidence remains historical.'
+         ('The exact beta.3 candidate, audit and five passing tests from run 46833256843 were reused without rebuilding or rerunning completed checks. This run continues the unfinished real-battle scenario; the prior failed-startup trace and original PNG remain labelled as a failure.' if RESUME
+          else 'The new beta.3 candidate was built on the free hosted runner and loaded as the exact packaged JAR in both client and server. Five focused tests accompany the real battle regression; prior beta.2 evidence remains historical.'
           if FIX else 'The exact previously delivered JAR was reused. No product rebuild, local launch, private recording or full-pack claim is implied.'), '',
          '## New real-client captures', '',
          '| Scenario | Original PNG | Paired runtime result | Actual run |', '|---|---|---|---|']
@@ -333,7 +349,7 @@ for entry in captures:
     lines.append(f'| {name} | {shot} | {result} | {origin} |')
 lines += ['', 'The PNGs establish visual context and actual UI. Use the JSON observations and logs for battle state, music ownership and no-overlap assertions.',
           '', '## Preserved completed evidence', '',
-          f'- Prior artifact: `crmp-evidence-{BASELINE_RUN}-1` (ID `{reused.get("artifact_id")}`).' + (' Its workflow completed, but the beta.2 trace also preserves the now-confirmed stale-return defect.' if FIX else ''),
+          f'- Prior artifact: `crmp-evidence-{BASELINE_RUN}-1` (ID `{reused.get("artifact_id")}`).' + (' Its build, audit and five tests passed; its runtime failed before CRMP playback began. It is not relabelled as a battle pass.' if RESUME else ' Its workflow completed, but the beta.2 trace also preserves the now-confirmed stale-return defect.' if FIX else ''),
           f'- The old evidence is byte-for-byte unchanged under `{preserved_directory.removeprefix("build/ci/")}/`. Original JSON paths remain relative to that original archive; this index records their new locations.',
           f'- [Original complete evidence index]({preserved_directory.removeprefix("build/ci/")}/build/ci/EVIDENCE.md)', '',
           '| Original checkpoint | Preserved PNG | Original capture run |', '|---|---|---|']

@@ -23,7 +23,8 @@ GENERATED = ROOT / 'build/generated/battle-fixture'
 SERVER = ROOT / 'run/ci-battle-server'
 CLIENT = ROOT / 'run/ci-battle-client'
 FIX = os.environ.get('CRMP_BATTLE_FIX') == 'true'
-PRODUCT = os.environ['GITHUB_SHA'] if FIX else 'fb86ebd759ea110932e7a0641b84aa5d00a14d11'
+RESUME = os.environ.get('CRMP_BATTLE_FIX_RESUME') == 'true'
+PRODUCT = '60128be9aeade136d8dbe5ab55cb435e77d27312' if RESUME else os.environ['GITHUB_SHA'] if FIX else 'fb86ebd759ea110932e7a0641b84aa5d00a14d11'
 JAR_SHA = 'ff450e9f8a81cb6d1fb080cf37f179e2d3b4b193ce4ff6efe0888cde248b2c04'
 JAR_BYTES = 950141
 JAR = ROOT / 'build/libs' / ('cobblemon-reactive-music-presets-0.1.0-beta.3.jar' if FIX else 'cobblemon-reactive-music-presets-0.1.0-beta.2.jar')
@@ -390,12 +391,15 @@ finally:
         'elapsed_seconds': time.monotonic() - started,
         'runtime_source': 'Exact audited production CRMP JAR on both sides; separate source-only CI observer/driver',
         'audio_device': 'OpenAL null output; real decoded sources and channel state, no human listening',
-        'previous_evidence_reused': {'run_id': '46809511208' if FIX else '46736208923', 'unit_tests': 78, 'original_screenshots': 34 if FIX else 26},
+        'previous_evidence_reused': {'run_id': '46833256843' if RESUME else '46809511208' if FIX else '46736208923',
+            'historical_beta2_unit_tests': 78, 'candidate_focused_tests': 5 if RESUME else None,
+            'original_screenshots': 35 if RESUME else 34 if FIX else 26},
         'regression_contract': 'First post-battle ambient source must be the current nighttime-beach track; zero stale source events or playing-channel samples.',
         'limitations': [
             'No private recordings copied, decoded, heard or included. Exact source mapping metadata uses short original CC0 fixtures.',
             'No full Unyielding pack, FancyMenu/custom battle-songpack, Windows/audio-device or human-listening verification.',
             'Screenshots show actual game/UI context. Paired audio-channel observations and assertions, not pictures, establish audio behavior.',
+            'Any vanilla menu source before the first CRMP source is recorded separately. Zero overlap applies throughout; zero vanilla playback applies once CRMP playback starts.',
             'Normal wild battle Fight/Thunderbolt/victory is the exercised battle path; PvP/trainer/flee variants are outside this run.',
             'Only this open battle gap is executed; prior migration/reload/cache/headless regression evidence is reused with its original run.',
         ],

@@ -18,8 +18,9 @@ jobs:
       LIBGL_ALWAYS_SOFTWARE: 'true'
       ALSOFT_DRIVERS: 'null'
       CRMP_RESUME_PLAYLIST: ${{ contains(github.event.head_commit.message, '[resume-playlist]') && 'true' || 'false' }}
-      CRMP_BATTLE_ONLY: ${{ (contains(github.event.head_commit.message, '[battle-only]') || contains(github.event.head_commit.message, '[battle-fix]')) && 'true' || 'false' }}
-      CRMP_BATTLE_FIX: ${{ contains(github.event.head_commit.message, '[battle-fix]') && 'true' || 'false' }}
+      CRMP_BATTLE_ONLY: ${{ (contains(github.event.head_commit.message, '[battle-only]') || contains(github.event.head_commit.message, '[battle-fix]') || contains(github.event.head_commit.message, '[battle-fix-resume]')) && 'true' || 'false' }}
+      CRMP_BATTLE_FIX: ${{ (contains(github.event.head_commit.message, '[battle-fix]') || contains(github.event.head_commit.message, '[battle-fix-resume]')) && 'true' || 'false' }}
+      CRMP_BATTLE_FIX_RESUME: ${{ contains(github.event.head_commit.message, '[battle-fix-resume]') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,7 +38,7 @@ jobs:
         if: env.CRMP_BATTLE_ONLY == 'true' && env.CRMP_BATTLE_FIX != 'true'
         run: python3 scripts/prepare_battle_resume.py
       - name: Reuse the completed real-battle trace and original captures
-        if: env.CRMP_BATTLE_FIX == 'true'
+        if: env.CRMP_BATTLE_FIX == 'true' && env.CRMP_BATTLE_FIX_RESUME != 'true'
         uses: actions/download-artifact@v4
         with:
           artifact-ids: '15569912760'
@@ -46,8 +47,20 @@ jobs:
           path: build/reuse/battle-baseline
           merge-multiple: true
       - name: Retain the known replay regression and all previous evidence
-        if: env.CRMP_BATTLE_FIX == 'true'
+        if: env.CRMP_BATTLE_FIX == 'true' && env.CRMP_BATTLE_FIX_RESUME != 'true'
         run: python3 scripts/prepare_battle_fix.py
+      - name: Reuse the exact built beta.3 candidate and completed focused tests
+        if: env.CRMP_BATTLE_FIX_RESUME == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15581400607'
+          run-id: '46833256843'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build/reuse/beta3
+          merge-multiple: true
+      - name: Verify unchanged beta.3 and preserve the partial startup trace
+        if: env.CRMP_BATTLE_FIX_RESUME == 'true'
+        run: python3 scripts/prepare_battle_fix_resume.py
       - name: Reuse pinned completed build and regression evidence
         if: env.CRMP_RESUME_PLAYLIST == 'true'
         uses: actions/download-artifact@v4
@@ -80,10 +93,10 @@ jobs:
         if: env.CRMP_RESUME_PLAYLIST != 'true' && env.CRMP_BATTLE_ONLY != 'true'
         run: gradle --no-daemon build inspectPcmOwnership --stacktrace
       - name: Build beta.3 and test interruption and boundary semantics
-        if: env.CRMP_BATTLE_FIX == 'true'
+        if: env.CRMP_BATTLE_FIX == 'true' && env.CRMP_BATTLE_FIX_RESUME != 'true'
         run: gradle --no-daemon jar test --tests dev.anya.crmp.client.TransitionGateTest --stacktrace
       - name: Audit the newly built exact candidate
-        if: always() && env.CRMP_BATTLE_FIX == 'true'
+        if: always() && env.CRMP_BATTLE_FIX == 'true' && env.CRMP_BATTLE_FIX_RESUME != 'true'
         run: python3 scripts/audit_jar.py
       - name: Dedicated server and client smoke
         if: env.CRMP_RESUME_PLAYLIST != 'true' && env.CRMP_BATTLE_ONLY != 'true'
