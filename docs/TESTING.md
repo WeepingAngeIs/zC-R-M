@@ -4,6 +4,18 @@ All compilation and test execution are restricted to the repository's free, stan
 
 The checks below are configured verification gates. Completed and pending coverage must be distinguished using the specific run and result. Use the commit, run, exact JAR checksum and successful steps in the resulting artifact to establish coverage. A failed run may upload partial diagnostic evidence.
 
+## In-world configuration visibility
+
+The current audit finds one mod-owned configuration screen, `PresetScreen`, registered through NeoForge's `IConfigScreenFactory`. No additional UI is introduced. The original `playlist/cold-preset-screen.png` and `cold-explicit-local.png` from run 46736208923 show its full-screen blur during in-world configuration. Those original beta.2 captures remain in the consolidated history, with their actual product and run scope.
+
+The scoped beta.5 candidate replaces only the in-world backdrop with a centered 320-by-224 logical-pixel translucent panel. The live world around it is neither blurred nor dimmed by CRMP. The six original controls and their player-side callbacks remain unchanged; status text has bounded backing, and local-pack detail wraps to two lines with its complete hover tooltip. Out-of-world rendering remains on the existing path. `ClientRuntime` and `TransitionGate`, including the verified beta.4 portal handoff fix, are unchanged.
+
+An explicit `[ui-visibility]` continuation uses only the existing free hosted workflow. It retains all 75 original captures and requires the new candidate's playback class bytes to match the verified beta.4 JAR. It builds/audits the exact beta.5 JAR, then loads that JAR on the disposable dedicated server and actual rendered client with the same approved Minecraft 1.21.1, NeoForge 21.1.249, Java 21, Cobblemon 1.8.4+1.21.1 and KFF 5.13.0 pins. All fixture audio is original CC0; no private songpack or audio is used or uploaded.
+
+The user-facing path is native Escape, Mods, typed search, CRMP row, and Config through the registered production factory. The probe dispatches native screen mouse press/release and keyboard events, never a direct preset setter, factory call or button callback. At 1280-by-720 / GUI scale 2 (640-by-360 logical pixels), then a real native window resize to 854-by-480 / scale 2 (427-by-240), it checks all labels and controls fit, mouse selection, Tab access to all six controls, Enter activation, local selection, tooltip, Done/escape return, and continued world ticks. Vanilla and other mods' screens are navigated only, not changed or audited.
+
+Eight original completed-frame captures cover the world, settings, keyboard-selected status and tooltip at both sizes. Original side-strip pixels outside the actual panel are compared with the paired world frame; final readability still requires inspecting the original PNGs. Candidate identity, unchanged playback bytecode, exact dependency hashes and retained-file verification have **no screenshot**. One `crmp-evidence-<run>-<attempt>` artifact consolidates the new exact JAR, all originals, input records, logs and results. Earlier portal evidence remains beta.4; trainer/wild/PvP and other passing exercises retain their original scope and are not rerun. Until the hosted run completes, beta.5 is an unverified UI candidate; this section records its acceptance criteria only.
+
 ## Native dimension handoff continuation
 
 ### Confirmed dimension regression and verified beta.4 portal handoff
