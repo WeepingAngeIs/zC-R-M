@@ -4,6 +4,30 @@ All compilation and test execution are restricted to the repository's free, stan
 
 The checks below are configured verification gates. Completed and pending coverage must be distinguished using the specific run and result. Use the commit, run, exact JAR checksum and successful steps in the resulting artifact to establish coverage. A failed run may upload partial diagnostic evidence.
 
+## Fresh-config default on exact beta.5: existing evidence reconciled
+
+**Covered by reused exact-candidate evidence:** the initial portion of [successful run 46951028324, attempt 1](https://github.com/WeepingAngeIs/zC-R-M/actions/runs/46951028324) already exercises this fresh-config default before its later native preset switch. This reconciliation reads the original source/channel trace and fixture setup; it does not launch a new run or claim a new capture. Product commit remains `350c83ff9ea3bbd3caf153997db3941fbf85f352`; the executed observer/input harness is `50a950e2e7c8d286d8892017e20dd374a4aaa06a`. The exact beta.5 JAR is 951,207 bytes, SHA-256 `8563feffb12b99e8fd503e1c241afe7e00781777074b63eacbfdecfefdef2291`.
+
+The executed [driver](https://github.com/WeepingAngeIs/zC-R-M/blob/50a950e2e7c8d286d8892017e20dd374a4aaa06a/scripts/ui_playback.py) refuses an existing client or server game directory. Its [fixture setup](https://github.com/WeepingAngeIs/zC-R-M/blob/50a950e2e7c8d286d8892017e20dd374a4aaa06a/scripts/battle_smoke.py) seeds the approved Cobblemon configuration and Minecraft options and copies the exact mod files and synthetic local ZIP; it seeds no CRMP user configuration or preset selection. That establishes a fresh CRMP configuration through the executed setup. The local ZIP contains 32 original CC0 test tones; its recorded hash matches the pack actually imported by the client. The unchanged audited JAR contains the shipped CC0 Standalone fallback as well. Its later successful native selection is an actual positive control that the fallback was available and playable.
+
+Before any UI input, `connected.json` and `normal-world.json` report `selectedPreset=auto`, `resolvedPreset=unyielding`, `sound=crmp_local:pewter`, and actual playback in daytime Overworld plains. The first record already has 32 MP3 validation passes and 705,600 decoded playback PCM bytes. The first native UI input is Escape at tick 457; the first deliberate preset choice is the Standalone click at tick 490. The original audio trace establishes the default independently of the status text:
+
+| Original observation | Result |
+|---|---|
+| First actual ambient source | `crmp_local:pewter`, streaming source at client tick 139 |
+| World channel observations before the first UI input | 322 |
+| Actual local-preset playing observations before the first UI input | 318 |
+| Audible world sound IDs in that interval | Only `crmp_local:pewter` |
+| Overlapping music / vanilla world-channel observations in that interval | 0 / 0 |
+| Standalone `crmp:explore` starts before the deliberate preset choice | 0 |
+| Fallback positive control after the explicit click | `crmp:explore` starts at tick 494 |
+
+The first actual local channel is `AL_PLAYING` with nonzero gain on Minecraft's sound engine. Initial `crmp:menu` source events belong to the separate title/loading context and are not world fallback selection. The complete 693-sample trace also reports zero music overlap and zero vanilla-after-ownership observations. This is authoritative channel evidence with the OpenAL null driver, not human listening.
+
+The unchanged [artifact `crmp-evidence-46951028324-1`](https://github.com/WeepingAngeIs/zC-R-M/actions/runs/46951028324/artifacts/15645086533) is 12,826,750 bytes, SHA-256 `81ca55ad80378bf837e621e718d7063698bfe6eb129ce84642ce310c7b740f7c`. The primary raw record is `build/ci/ui-playback/client/sound-observations.json`, SHA-256 `625b5ff07cbfef8f67d61e4a78cf27428f184a190a3c1f09089068db52b6a1fb`. Configuration freshness and channel assertions have **no screenshot**. Reuse the original `normal-world.png` (tick 456, before any UI input) and `normal-settings.png` (tick 489, before any preset selection) from `build/ci/ui-playback/client/screenshots/` for their actual visual context only; their paired JSON retains the original run, product, harness and image hashes. All 87 original capture files remain unchanged.
+
+The approved runtime was Minecraft 1.21.1, NeoForge 21.1.249, Java `21.0.13.1+2-LTS`, Cobblemon `1.8.4+1.21.1` and KFF `5.13.0`. The `unyielding` identifier and `pewter` alias describe the fixture's existing mapping metadata, not private recordings. This result establishes the supplied CC0 fixture's automatic default with the fallback present; it does not claim Unyielding soundtrack parity, full-pack parity, human listening or physical audio verification. No music bytes, new artifact, test run or product change were created for this reconciliation. Later documentation-only commits remain unbuilt and do not replace the original tested candidate.
+
 ## One native UI choice during playback on exact beta.5
 
 **Completed result:** [run 46951028324, attempt 1](https://github.com/WeepingAngeIs/zC-R-M/actions/runs/46951028324) passed on observer/input harness commit `50a950e2e7c8d286d8892017e20dd374a4aaa06a`. The tested product remains the unchanged beta.5 from commit `350c83ff9ea3bbd3caf153997db3941fbf85f352`, 951,207 bytes, SHA-256 `8563feffb12b99e8fd503e1c241afe7e00781777074b63eacbfdecfefdef2291`. The single run used the existing standard free `ubuntu-24.04` workflow after confirming the branch was idle. No trigger retry or production rebuild occurred.
