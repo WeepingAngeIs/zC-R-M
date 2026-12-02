@@ -285,122 +285,129 @@ def set_biome(biome):
     raise TimeoutError('Disposable biome chunks did not load')
 
 
-try:
-    if FIX:
-        audit = json.loads((ROOT / 'build/ci/archive-audit.json').read_text())
-        if not isinstance(audit, list) or len(audit) != 1 or audit[0].get('source_commit') != PRODUCT or audit[0].get('file') != str(JAR.relative_to(ROOT)):
-            raise RuntimeError('New candidate has no matching build/rights audit')
-        JAR_SHA = audit[0]['sha256']
-        JAR_BYTES = audit[0]['bytes']
-        if not re.fullmatch('[0-9a-f]{64}', JAR_SHA) or JAR_BYTES <= 0:
-            raise RuntimeError('Invalid candidate artifact identity')
-    if not JAR.exists() or JAR.stat().st_size != JAR_BYTES or digest(JAR) != JAR_SHA:
-        raise RuntimeError('Exact audited candidate JAR is missing or modified')
-    deps = [official_dependency(pin) for pin in PINS]
-    playlist, override = audio_fixtures(deps[0])
-    setup_files(deps, playlist, override)
-    with (OUT / 'probe-compile.log').open('w') as log:
-        subprocess.run(['gradle', '--no-daemon', '-Dorg.gradle.jvmargs=-Xmx2G', '-PcrmpBattleOnly=true', '-PcrmpBattleJar=' + JAR.name,
-                        'compilePackagedProbeJava', 'processPackagedProbeResources', 'verifyBattleProbeIsolation', '--stacktrace'],
-                       stdout=log, stderr=subprocess.STDOUT, check=True, timeout=900)
-    server = start('server', 'runCiBattleServer')
-    wait_for(marker('server-ready'), 'dedicated server loaded the exact packaged JAR and pinned Cobblemon')
-    wait_for(lambda: 'Done (' in (SERVER / 'logs/latest.log').read_text(errors='replace'), 'dedicated server is ready')
-    rcon('gamerule doDaylightCycle false')
-    rcon('gamerule doMobSpawning false')
-    rcon('time set noon')
-    rcon('weather clear')
-    rcon('forceload add -16 -16 16 16')
-    set_biome('minecraft:plains')
-    rcon('fill -16 99 -16 16 99 16 minecraft:stone')
-    rcon('fill -16 100 -16 16 106 16 minecraft:air')
-    rcon('setworldspawn 0 100 0')
-    client = start('client', 'runCiBattleClient', True)
-    wait_for(marker('battle-connected'), 'actual title screen and dedicated-server connection')
-    rcon('gamemode survival CRMPBattle')
-    rcon('tp CRMPBattle 0 100 0 0 0')
-    rcon('givepokemonother CRMPBattle pikachu level=100 moves=thunderbolt')
-    rcon('spawnpokemonat 0 100 5 magikarp level=1')
-    tagged = rcon('tag @e[type=cobblemon:pokemon,x=0,y=100,z=5,distance=..3,limit=1] add crmp_battle_fixture')
-    if 'No entity was found' in tagged:
-        raise RuntimeError('Actual wild fixture did not spawn')
-    rcon('data merge entity @e[tag=crmp_battle_fixture,limit=1] {NoAI:1b,Silent:1b,PersistenceRequired:1b}')
-    (OUT / 'setup-ready').write_text('Party and wild fixture ready for ordinary player R input.\n')
-    wait_for(marker('battle-active'), 'real wild battle UI and exclusive original battle fixture audio')
-    wait_for(marker('server-battle-started'), 'authoritative server registered this player battle')
-    set_biome('minecraft:beach')
-    rcon('time set midnight')
-    (OUT / 'priority-ready').write_text('Real beach + night context; battle must retain audio priority.\n')
-    wait_for(marker('battle-finished'), 'actual Fight/Thunderbolt victory, new ambient context, independent title return', timeout=600)
-    client.wait(timeout=90)
-    if client.returncode:
-        raise RuntimeError('Packaged client exit failed: ' + str(client.returncode))
-    result = json.loads((OUT / 'battle-finished.json').read_text())
-    if not result.get('success') or result.get('packagedRuntime', {}).get('jarSha256') != JAR_SHA:
-        raise RuntimeError('Final client evidence is not a successful exact-JAR result')
-    ended = json.loads((OUT / 'server-battle-ended.json').read_text())
-    if ended.get('endResult') != 'VICTORY' or not ended.get('ended'):
-        raise RuntimeError('Real server battle did not end by victory: ' + str(ended))
-    client_battle = json.loads((OUT / 'battle-active.json').read_text())
-    client_id = client_battle.get('battleId')
-    server_started = json.loads((OUT / 'server-battle-started.json').read_text())
-    if not client_id or client_id != ended.get('battleId') or client_id != server_started.get('battleId'):
-        raise RuntimeError('Client/server battle identity differs')
-    write_json(OUT / 'battle-identity.json', {
-        'success': True, 'server_battle_id': ended.get('battleId'), 'client_battle_id': client_id,
-        'end_result': ended.get('endResult'), 'path': 'Ordinary R press/release then visible Fight/Thunderbolt mouse clicks',
-        'admin_stop_used': False, 'direct_battle_state_mutation': False,
-        'scope': 'Real Cobblemon engine with disposable party/wild fixture; no screenshot for server-only state assertion',
-    })
-    rcon('stop')
-    server.wait(timeout=90)
-    if server.returncode:
-        raise RuntimeError('Dedicated server exit failed: ' + str(server.returncode))
-    success = True
-except Exception as failure:
-    error = str(failure)
-    print('BATTLE VERIFICATION FAILED:', error, flush=True)
-    raise
-finally:
-    for name, process, logfile in reversed(processes):
-        if process.poll() is None:
-            if name == 'server':
-                try:
-                    rcon('stop')
-                    process.wait(timeout=20)
-                except Exception:
-                    pass
+
+def main():
+    global JAR_SHA, JAR_BYTES, success, error
+    try:
+        if FIX:
+            audit = json.loads((ROOT / 'build/ci/archive-audit.json').read_text())
+            if not isinstance(audit, list) or len(audit) != 1 or audit[0].get('source_commit') != PRODUCT or audit[0].get('file') != str(JAR.relative_to(ROOT)):
+                raise RuntimeError('New candidate has no matching build/rights audit')
+            JAR_SHA = audit[0]['sha256']
+            JAR_BYTES = audit[0]['bytes']
+            if not re.fullmatch('[0-9a-f]{64}', JAR_SHA) or JAR_BYTES <= 0:
+                raise RuntimeError('Invalid candidate artifact identity')
+        if not JAR.exists() or JAR.stat().st_size != JAR_BYTES or digest(JAR) != JAR_SHA:
+            raise RuntimeError('Exact audited candidate JAR is missing or modified')
+        deps = [official_dependency(pin) for pin in PINS]
+        playlist, override = audio_fixtures(deps[0])
+        setup_files(deps, playlist, override)
+        with (OUT / 'probe-compile.log').open('w') as log:
+            subprocess.run(['gradle', '--no-daemon', '-Dorg.gradle.jvmargs=-Xmx2G', '-PcrmpBattleOnly=true', '-PcrmpBattleJar=' + JAR.name,
+                            'compilePackagedProbeJava', 'processPackagedProbeResources', 'verifyBattleProbeIsolation', '--stacktrace'],
+                           stdout=log, stderr=subprocess.STDOUT, check=True, timeout=900)
+        server = start('server', 'runCiBattleServer')
+        wait_for(marker('server-ready'), 'dedicated server loaded the exact packaged JAR and pinned Cobblemon')
+        wait_for(lambda: 'Done (' in (SERVER / 'logs/latest.log').read_text(errors='replace'), 'dedicated server is ready')
+        rcon('gamerule doDaylightCycle false')
+        rcon('gamerule doMobSpawning false')
+        rcon('time set noon')
+        rcon('weather clear')
+        rcon('forceload add -16 -16 16 16')
+        set_biome('minecraft:plains')
+        rcon('fill -16 99 -16 16 99 16 minecraft:stone')
+        rcon('fill -16 100 -16 16 106 16 minecraft:air')
+        rcon('setworldspawn 0 100 0')
+        client = start('client', 'runCiBattleClient', True)
+        wait_for(marker('battle-connected'), 'actual title screen and dedicated-server connection')
+        rcon('gamemode survival CRMPBattle')
+        rcon('tp CRMPBattle 0 100 0 0 0')
+        rcon('givepokemonother CRMPBattle pikachu level=100 moves=thunderbolt')
+        rcon('spawnpokemonat 0 100 5 magikarp level=1')
+        tagged = rcon('tag @e[type=cobblemon:pokemon,x=0,y=100,z=5,distance=..3,limit=1] add crmp_battle_fixture')
+        if 'No entity was found' in tagged:
+            raise RuntimeError('Actual wild fixture did not spawn')
+        rcon('data merge entity @e[tag=crmp_battle_fixture,limit=1] {NoAI:1b,Silent:1b,PersistenceRequired:1b}')
+        (OUT / 'setup-ready').write_text('Party and wild fixture ready for ordinary player R input.\n')
+        wait_for(marker('battle-active'), 'real wild battle UI and exclusive original battle fixture audio')
+        wait_for(marker('server-battle-started'), 'authoritative server registered this player battle')
+        set_biome('minecraft:beach')
+        rcon('time set midnight')
+        (OUT / 'priority-ready').write_text('Real beach + night context; battle must retain audio priority.\n')
+        wait_for(marker('battle-finished'), 'actual Fight/Thunderbolt victory, new ambient context, independent title return', timeout=600)
+        client.wait(timeout=90)
+        if client.returncode:
+            raise RuntimeError('Packaged client exit failed: ' + str(client.returncode))
+        result = json.loads((OUT / 'battle-finished.json').read_text())
+        if not result.get('success') or result.get('packagedRuntime', {}).get('jarSha256') != JAR_SHA:
+            raise RuntimeError('Final client evidence is not a successful exact-JAR result')
+        ended = json.loads((OUT / 'server-battle-ended.json').read_text())
+        if ended.get('endResult') != 'VICTORY' or not ended.get('ended'):
+            raise RuntimeError('Real server battle did not end by victory: ' + str(ended))
+        client_battle = json.loads((OUT / 'battle-active.json').read_text())
+        client_id = client_battle.get('battleId')
+        server_started = json.loads((OUT / 'server-battle-started.json').read_text())
+        if not client_id or client_id != ended.get('battleId') or client_id != server_started.get('battleId'):
+            raise RuntimeError('Client/server battle identity differs')
+        write_json(OUT / 'battle-identity.json', {
+            'success': True, 'server_battle_id': ended.get('battleId'), 'client_battle_id': client_id,
+            'end_result': ended.get('endResult'), 'path': 'Ordinary R press/release then visible Fight/Thunderbolt mouse clicks',
+            'admin_stop_used': False, 'direct_battle_state_mutation': False,
+            'scope': 'Real Cobblemon engine with disposable party/wild fixture; no screenshot for server-only state assertion',
+        })
+        rcon('stop')
+        server.wait(timeout=90)
+        if server.returncode:
+            raise RuntimeError('Dedicated server exit failed: ' + str(server.returncode))
+        success = True
+    except Exception as failure:
+        error = str(failure)
+        print('BATTLE VERIFICATION FAILED:', error, flush=True)
+        raise
+    finally:
+        for name, process, logfile in reversed(processes):
             if process.poll() is None:
-                os.killpg(process.pid, signal.SIGTERM)
-                try:
-                    process.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-        logfile.close()
-    for name, directory in [('server', SERVER), ('client', CLIENT)]:
-        path = directory / 'logs/latest.log'
-        if path.exists():
-            shutil.copyfile(path, OUT / (name + '-latest.log'))
-    write_json(OUT / 'runtime-result.json', {
-        'success': success, 'error': error, 'source_commit': PRODUCT,
-        'harness_commit': os.environ.get('GITHUB_SHA'), 'run_id': os.environ.get('GITHUB_RUN_ID'),
-        'run_attempt': os.environ.get('GITHUB_RUN_ATTEMPT'), 'packaged_jar_file': JAR.name,
-        'packaged_jar_sha256': JAR_SHA, 'private_recordings_used': False, 'dependencies': dependencies,
-        'packaged_jar_bytes': JAR_BYTES,
-        'minecraft': '1.21.1', 'neoforge': '21.1.249', 'java': '21', 'hosted': True,
-        'elapsed_seconds': time.monotonic() - started,
-        'runtime_source': 'Exact audited production CRMP JAR on both sides; separate source-only CI observer/driver',
-        'audio_device': 'OpenAL null output; real decoded sources and channel state, no human listening',
-        'previous_evidence_reused': {'run_id': '46833256843' if RESUME else '46809511208' if FIX else '46736208923',
-            'historical_beta2_unit_tests': 78, 'candidate_focused_tests': 5 if RESUME else None,
-            'original_screenshots': 35 if RESUME else 34 if FIX else 26},
-        'regression_contract': 'First post-battle ambient source must be the current nighttime-beach track; zero stale source events or playing-channel samples.',
-        'limitations': [
-            'No private recordings copied, decoded, heard or included. Exact source mapping metadata uses short original CC0 fixtures.',
-            'No full Unyielding pack, FancyMenu/custom battle-songpack, Windows/audio-device or human-listening verification.',
-            'Screenshots show actual game/UI context. Paired audio-channel observations and assertions, not pictures, establish audio behavior.',
-            'Any vanilla menu source before the first CRMP source is recorded separately. Zero overlap applies throughout; zero vanilla playback applies once CRMP playback starts.',
-            'Normal wild battle Fight/Thunderbolt/victory is the exercised battle path; PvP/trainer/flee variants are outside this run.',
-            'Only this open battle gap is executed; prior migration/reload/cache/headless regression evidence is reused with its original run.',
-        ],
-    })
+                if name == 'server':
+                    try:
+                        rcon('stop')
+                        process.wait(timeout=20)
+                    except Exception:
+                        pass
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGTERM)
+                    try:
+                        process.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        os.killpg(process.pid, signal.SIGKILL)
+            logfile.close()
+        for name, directory in [('server', SERVER), ('client', CLIENT)]:
+            path = directory / 'logs/latest.log'
+            if path.exists():
+                shutil.copyfile(path, OUT / (name + '-latest.log'))
+        write_json(OUT / 'runtime-result.json', {
+            'success': success, 'error': error, 'source_commit': PRODUCT,
+            'harness_commit': os.environ.get('GITHUB_SHA'), 'run_id': os.environ.get('GITHUB_RUN_ID'),
+            'run_attempt': os.environ.get('GITHUB_RUN_ATTEMPT'), 'packaged_jar_file': JAR.name,
+            'packaged_jar_sha256': JAR_SHA, 'private_recordings_used': False, 'dependencies': dependencies,
+            'packaged_jar_bytes': JAR_BYTES,
+            'minecraft': '1.21.1', 'neoforge': '21.1.249', 'java': '21', 'hosted': True,
+            'elapsed_seconds': time.monotonic() - started,
+            'runtime_source': 'Exact audited production CRMP JAR on both sides; separate source-only CI observer/driver',
+            'audio_device': 'OpenAL null output; real decoded sources and channel state, no human listening',
+            'previous_evidence_reused': {'run_id': '46833256843' if RESUME else '46809511208' if FIX else '46736208923',
+                'historical_beta2_unit_tests': 78, 'candidate_focused_tests': 5 if RESUME else None,
+                'original_screenshots': 35 if RESUME else 34 if FIX else 26},
+            'regression_contract': 'First post-battle ambient source must be the current nighttime-beach track; zero stale source events or playing-channel samples.',
+            'limitations': [
+                'No private recordings copied, decoded, heard or included. Exact source mapping metadata uses short original CC0 fixtures.',
+                'No full Unyielding pack, FancyMenu/custom battle-songpack, Windows/audio-device or human-listening verification.',
+                'Screenshots show actual game/UI context. Paired audio-channel observations and assertions, not pictures, establish audio behavior.',
+                'Any vanilla menu source before the first CRMP source is recorded separately. Zero overlap applies throughout; zero vanilla playback applies once CRMP playback starts.',
+                'Normal wild battle Fight/Thunderbolt/victory is the exercised battle path; PvP/trainer/flee variants are outside this run.',
+                'Only this open battle gap is executed; prior migration/reload/cache/headless regression evidence is reused with its original run.',
+            ],
+        })
+
+
+if __name__ == "__main__":
+    main()
