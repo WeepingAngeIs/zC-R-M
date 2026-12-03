@@ -47,6 +47,7 @@ import net.neoforged.neoforge.client.event.sound.PlaySoundSourceEvent;
 import net.neoforged.neoforge.client.event.sound.PlayStreamingSourceEvent;
 import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.ALC10;
+import org.lwjgl.openal.EnumerateAllExt;
 
 /** Separate hosted probe. The bundled OpenAL backend, not this class, renders the PCM. */
 @EventBusSubscriber(modid = "crmp_probe", value = Dist.CLIENT)
@@ -114,11 +115,14 @@ public final class PcmOutputSmoke {
         if (deviceInfo.isEmpty()) {
             long device = ALC10.alcGetContextsDevice(ALC10.alcGetCurrentContext());
             require(device != 0, "No actual current OpenAL playback device");
-            String name = ALC10.alcGetString(device, ALC10.ALC_DEVICE_SPECIFIER);
+            String driver = ALC10.alcGetString(device, ALC10.ALC_DEVICE_SPECIFIER);
+            require(ALC10.alcIsExtensionPresent(device, "ALC_ENUMERATE_ALL_EXT"), "Actual output-name extension unavailable");
+            String name = ALC10.alcGetString(device, EnumerateAllExt.ALC_ALL_DEVICES_SPECIFIER);
             require(name != null && name.toLowerCase().contains("wave"), "Mixed PCM backend unavailable: actual device " + name);
             deviceInfo = Map.of("device", name, "alVendor", AL10.alGetString(AL10.AL_VENDOR),
                     "alRenderer", AL10.alGetString(AL10.AL_RENDERER), "alVersion", AL10.alGetString(AL10.AL_VERSION),
-                    "requestedDriver", System.getenv("ALSOFT_DRIVERS"));
+                    "requestedDriver", System.getenv("ALSOFT_DRIVERS"), "driverSpecifier", driver,
+                    "deviceQuery", "ALC_ALL_DEVICES_SPECIFIER");
         }
         var active = new ArrayList<Map<String, Object>>();
         for (var item : OWNERS.entrySet()) {

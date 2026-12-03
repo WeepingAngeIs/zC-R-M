@@ -55,8 +55,8 @@ trace = get(CLIENT / 'sound-observations.json')
 analysis = get(CASE / 'pcm-analysis.json')
 backend = get(CASE / 'backend-preflight.json')
 if not (reused.get('success') is True and reused.get('run_id') == BASE_RUN and reused.get('jar_sha256') == JAR_SHA
-        and reused.get('original_captures_preserved') == 98 and reused.get('exact_candidate_reused') is True):
-    problems.append('Missing exact candidate and 98 original evidence retention gate')
+        and reused.get('original_captures_preserved') == 99 and reused.get('exact_candidate_reused') is True):
+    problems.append('Missing exact candidate and 99 original evidence retention gate')
 for old in reused.get('preserved_files', []):
     try:
         path = ROOT / safe_relative(old['path'])
@@ -205,7 +205,7 @@ lines = ['# Exact beta.5 actual mixed PCM output', '', f'- Run: [{RUN}, attempt 
          '- [Original bounded mixed PCM](pcm-output/mixed-output.wav) and [waveform analysis](pcm-output/pcm-analysis.json): **no screenshot**. The capture is one unchanged contiguous frame range with new WAVE framing only; all sample bytes and offsets are hashed.',
          '- [Sound/source and boundary records](pcm-output/client/sound-observations.json), [bundled backend](pcm-output/backend-preflight.json), [actual OpenAL log](pcm-output/client/openal.log): **no screenshot**.',
          '- [Original rendered scene](pcm-output/client/screenshots/ambient-output.png) and [paired context](pcm-output/client/ambient-output.json), when reached, show the world after three completed render frames. The PNG does not prove sound.',
-         '- All 98 previous original screenshots and their actual candidate/run scopes are retained byte-for-byte. No battle, portal, rejoin, UI or default matrix was rerun.', '',
+         '- All 99 previous original screenshots (98 prior scenes and one initial PCM startup diagnostic) and their actual candidate/run scopes are retained byte-for-byte. No battle, portal, rejoin, UI or default matrix was rerun.', '',
          '## Output comparison', '',
          'Each one-second analysis window excludes 250 ms at each transition boundary. The actual ambient and vanilla-control windows must contain the unique intended 374 Hz tone with at least 99.5% fitted signal energy in each channel, nonzero RMS, less than 0.01% energy at the 1100 Hz vanilla fixture and less than 1% at any other approved playlist fixture tone. The actual native master-mute window must be silent within two 16-bit sample units. Reference analysis also distinguishes the exact JAR daytime fallback and menu audio; those source tracks are not uploaded.', '',
          'The only audio payload allowed here is the explicitly requested bounded CC0 mixed-output capture. Source MP3/Ogg/ZIP files, full-session recordings, dependencies, worlds/player data and private recordings are excluded.', '', '## Limits', '']

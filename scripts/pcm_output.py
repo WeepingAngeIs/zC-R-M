@@ -100,7 +100,7 @@ try:
     # No additional audio backend, daemon or replacement library is installed.
     require(not WAVE.exists(), 'Refusing to replace any output capture')
     ALSOFT.write_text('[general]\ndrivers=wave\nchannels=stereo\nsample-type=int16\nfrequency=48000\n'
-                      'period_size=512\nperiods=2\nhrtf=off\ndither=false\noutput-limiter=false\n'
+                      'period_size=512\nperiods=2\nhrtf=false\ndither=false\noutput-limiter=false\n'
                       '[wave]\nfile=' + str(WAVE) + '\n')
     shutil.copyfile(ALSOFT, OUT / 'capture-alsoft.conf')
     with (CLIENT / 'options.txt').open('a') as options:

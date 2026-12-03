@@ -76,6 +76,9 @@ def analyze(out, generated, jar):
         require(trace.get('success') is True and not trace.get('error') and trace['device']['requestedDriver'] == 'wave'
                 and 'wave' in trace['device']['device'].lower(), 'No successful actual file-writer sink')
         require(trace['overlaps'] == trace['wrongMusic'] == trace['nonMusicSources'] == 0, 'Capture contains unexpected/overlapping sources')
+        backend_log = (out / 'client/openal.log').read_text()
+        require('Initialized backend "wave"' in backend_log and 'Opening playback device "Wave File Writer"' in backend_log,
+                'Actual backend log does not confirm the wave output sink')
         raw_path = generated / 'session-mix.wav'
         require(raw_path.stat().st_size <= 32 * 1024 * 1024, 'Raw mixed output exceeded the bound')
         raw = raw_path.read_bytes(); pcm, data_offset = wav_data(raw)

@@ -190,16 +190,16 @@ jobs:
       - name: Retain 93 originals and exact beta.5 without rebuilding or repeating passing cases
         if: env.CRMP_WILD_BETA5 == 'true'
         run: python3 scripts/prepare_wild_beta5.py
-      - name: Reuse exact beta.5 and all completed evidence for actual mixed PCM
+      - name: Reuse exact beta.5, original PCM startup diagnostic and completed evidence
         if: env.CRMP_PCM_OUTPUT == 'true'
         uses: actions/download-artifact@v4
         with:
-          artifact-ids: '15673572608'
-          run-id: '47007418623'
+          artifact-ids: '15677682517'
+          run-id: '47017390550'
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: build/reuse/pcm-output-baseline
           merge-multiple: true
-      - name: Retain 98 originals and exact beta.5 without rebuilding or repeating passes
+      - name: Retain 99 originals and exact beta.5 without rebuilding or repeating passes
         if: env.CRMP_PCM_OUTPUT == 'true'
         run: python3 scripts/prepare_pcm_output.py
       - uses: actions/setup-java@v4

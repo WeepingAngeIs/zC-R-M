@@ -1,4 +1,4 @@
-"""Retain 98 original captures and the exact beta.5 without rebuilding it."""
+"""Retain 99 original captures and the exact beta.5 without rebuilding it."""
 import os
 import shutil
 import subprocess
@@ -7,22 +7,27 @@ from pcm_output_common import *
 require(os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('CRMP_PCM_OUTPUT') == 'true', 'Hosted mixed-output continuation only')
 INPUT = ROOT / 'build/reuse/pcm-output-baseline'
 OUT = ROOT / 'build/ci'
-SAVED = OUT / ('reused-wild-' + BASE_RUN)
+SAVED = OUT / ('reused-pcm-initial-' + BASE_RUN)
 changed = subprocess.run(['git', 'diff', '--name-only', SOURCE, 'HEAD', '--', 'src/main', 'src/test',
                          'gradle.properties', 'settings.gradle', 'scripts/generate_audio.py', 'scripts/battle_smoke.py'],
                          check=True, text=True, stdout=subprocess.PIPE).stdout.splitlines()
 require(not changed, 'Production, dependency or approved fixture inputs changed: ' + str(changed))
 baseline_gradle = subprocess.run(['git', 'show', BASE_HARNESS + ':build.gradle'], check=True, text=True, stdout=subprocess.PIPE).stdout
-old = "            systemProperty 'crmp.uiVisibility', project.findProperty('crmpRejoinOnly') == 'true' ? 'false' : project.findProperty('crmpUiOnly') ?: 'false'\n"
-new = old.replace("project.findProperty('crmpRejoinOnly')", "project.findProperty('crmpPcmOutput') == 'true' || project.findProperty('crmpRejoinOnly')")
-new += "            systemProperty 'crmp.pcmOutput', project.findProperty('crmpPcmOutput') ?: 'false'\n"
-require(baseline_gradle.count(old) == 1 and (ROOT / 'build.gradle').read_text() == baseline_gradle.replace(old, new),
-        'Only separate PCM observer dispatch may differ in runtime/dependency configuration')
+require((ROOT / 'build.gradle').read_text() == baseline_gradle,
+        'Runtime/dependency configuration changed after the initial mixed-output probe')
 prior = read(INPUT / 'build/ci/evidence-index.json')
 require(prior.get('source_commit') == SOURCE and prior.get('harness_commit') == BASE_HARNESS and prior.get('run_id') == BASE_RUN
-        and prior.get('runtime_success') is True and prior.get('upload_scope_safe') is True
-        and prior.get('new_capture_count') == 5 and prior.get('reused_capture_count') == 93,
-        'Wrong exact-beta.5 wild victory and retained prior evidence')
+        and prior.get('runtime_success') is False and prior.get('upload_scope_safe') is True
+        and prior.get('new_capture_count') == 1 and prior.get('reused_capture_count') == 98,
+        'Wrong exact-beta.5 initial capture diagnostic and retained prior evidence')
+initial = read(INPUT / 'build/ci/pcm-output/runtime-result.json')
+require(initial['success'] is False and initial['harness_commit'] == BASE_HARNESS
+        and 'actual device OpenAL Soft' in initial['error']
+        and not (INPUT / 'build/ci/pcm-output/mixed-output.wav').exists(),
+        'Expected only the original generic-device-query startup diagnostic, with no completed PCM')
+initial_log = (INPUT / 'build/ci/pcm-output/client/openal.log').read_text()
+require('Initialized backend "wave"' in initial_log and 'Opening playback device "Wave File Writer"' in initial_log,
+        'Original diagnostic does not establish the bundled wave backend')
 original_jar = INPUT / 'build/libs' / JAR_NAME
 require(digest(original_jar) == JAR_SHA and original_jar.stat().st_size == JAR_BYTES, 'Original beta.5 JAR differs')
 require(not SAVED.exists(), 'Refusing to overwrite original evidence')
@@ -39,7 +44,7 @@ for old_capture in prior['captures']:
     captures.append(dict(old_capture, original_result=str(record_path), result=str((SAVED / record_path).relative_to(ROOT)),
                          original_screenshot_path=str(source_path), screenshot_path=str((SAVED / source_path).relative_to(ROOT)),
                          reused_from_prior_run=True))
-require(len(captures) == 98, 'Expected all 98 retained original frames')
+require(len(captures) == 99, 'Expected all 99 retained original frames')
 for directory in (INPUT / 'build/ci', INPUT / 'build/reports', INPUT / 'build/test-results'):
     for path in sorted(directory.rglob('*')):
         if not path.is_file():
@@ -57,11 +62,12 @@ shutil.copyfile(INPUT / 'build/ci/archive-audit.json', OUT / 'archive-audit.json
 candidate()
 write(OUT / 'reused-pcm-output.json', {
     'success': True, 'source_commit': SOURCE, 'run_id': BASE_RUN, 'artifact_id': BASE_ARTIFACT,
-    'jar_sha256': JAR_SHA, 'jar_bytes': JAR_BYTES, 'original_captures_preserved': 98,
+    'jar_sha256': JAR_SHA, 'jar_bytes': JAR_BYTES, 'original_captures_preserved': 99,
     'captures': captures, 'preserved_files': files, 'preserved_directory': str(SAVED.relative_to(ROOT)),
     'production_changed_files': changed, 'exact_candidate_reused': True, 'production_rebuilt': False,
     'historical_visual_limits': prior.get('historical_visual_limits', []) + [
+        'The retained initial PCM run 47017390550 stopped at the title screen because the probe queried the generic driver name; its one failure PNG is not ambient or waveform proof. The actual backend log already confirmed Wave File Writer.',
         'The retained rejoin disconnected frame contains an unselected LAN discovery advertisement despite its original automatic caption; the verified rejoin typed loopback and never selected that row.',
         'Exact beta.5 native wild/default/config/rejoin proof is retained; beta.4 portal and beta.3 trainer/wild-flee/PvP evidence retain their original candidate/run scope.'],
 })
-print('Retained exact beta.5 and 98 original PNGs; no completed test rerun.')
+print('Retained exact beta.5 and 99 original PNGs; no completed test rerun.')
