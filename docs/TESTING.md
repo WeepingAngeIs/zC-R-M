@@ -1,5 +1,20 @@
 # Verification scope
 
+## Exact beta.5 mixed PCM output — hosted continuation pending
+
+All existing exact-beta.5 playback records use the OpenAL null output driver and source/channel telemetry. No prior artifact contains recorded mixed PCM. The completed wild/default/UI/rejoin proof and historical portal/trainer/PvP scopes are retained; none is rerun by this continuation.
+
+The `[pcm-output]` route reuses unchanged product commit `350c83ff9ea3bbd3caf153997db3941fbf85f352`, `cobblemon-reactive-music-presets-0.1.0-beta.5.jar` (951207 bytes; SHA-256 `8563feffb12b99e8fd503e1c241afe7e00781777074b63eacbfdecfefdef2291`), from run `47007418623`, artifact `15673572608`, and retains all 98 original PNGs. Only the separate hosted probe is compiled. Existing Minecraft 1.21.1, NeoForge 21.1.249, Java 21, Cobblemon 1.8.4+1.21.1 and KFF 5.13.0 inputs remain exact.
+
+The new check uses OpenAL Soft's bundled **Wave File Writer** backend as a virtual output sink. It installs no audio daemon or replacement library. Read-only hosted preflight inspects the already resolved LWJGL 3.3.3 native archive, and the real client's device, OpenAL log and actual WAVE bytes must establish availability. A missing backend is a precise blocker, not a silent fallback to null output. The backend's [official configuration documentation](https://github.com/LWJGL-CI/openal-soft/blob/master/alsoftrc.sample) describes the wave output file and final mixed-output format; actual runtime observations, not that current documentation, determine the tested implementation.
+
+One new client joins the existing approved disposable daytime-plains scene. Its intended local preset fixture is the uniquely assigned **374 Hz** `pewter` tone. A separate probe mutes non-music effects (including native UI/toast sounds) without intercepting, replacing or cancelling music. The actual production music pipeline selects, decodes and mixes the approved input. After a completed-render original screenshot, file-write boundaries bracket approximately 1.65 seconds of ambient, a production-cancelled vanilla request, then a native Minecraft master-volume-zero calibration. Each phase contributes a stable one-second analysis window with 250 ms guards. The one evidence WAV is a bounded contiguous range copied from the actual sink's PCM; its sample bytes are unchanged, with only a standard WAVE header added. Source MP3/Ogg/ZIP files and the full startup recording remain disposable and unuploaded.
+
+Hosted waveform analysis requires at least 99.5% fitted signal energy at the intended unique tone in both channels, nonzero RMS, less than 0.01% energy at the approved 1100 Hz vanilla control, and less than 1% at any other approved playlist tone. It compares exact source references and the shipped daytime fallback/menu references, and checks the actual muted output within two 16-bit sample units of zero. The evidence gate permits only that specifically requested bounded CC0 mixed capture, identified by path, size, frame offsets and hashes; other media/world/executable payloads stay excluded.
+
+Until a hosted run finishes, this is pending, not audio-output proof. A successful result would establish the synthetic fixture's **software mixer output**, beyond the earlier channel-state evidence. It would not establish Anya's private soundtrack, full-pack parity, a physical audio device or subjective listening. All compilation, fixture generation, Minecraft execution and waveform analysis run only on the standard free GitHub-hosted workflow.
+
+
 ## Exact beta.5 native wild encounter — passed
 
 Run [47007418623](https://github.com/WeepingAngeIs/zC-R-M/actions/runs/47007418623), attempt 1, completed successfully on the standard free GitHub-hosted `ubuntu-24.04` runner. The executed observer commit was `d72c15c0090fe1f8f052e3652cb7582b52acdc0e` (tree `bda8a56537bd671ffa258a76f1b80c38c9fd00e6`). This section is a later documentation-only record, not a new product build or additional executed test.

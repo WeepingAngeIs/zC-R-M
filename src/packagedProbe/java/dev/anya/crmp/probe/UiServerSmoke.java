@@ -66,7 +66,7 @@ public final class UiServerSmoke {
                     "meanMs", DURATIONS.stream().mapToDouble(Double::doubleValue).average().orElse(0),
                     "p95Ms", DURATIONS.isEmpty() ? 0 : DURATIONS.get(Math.min(DURATIONS.size() - 1, (int) (DURATIONS.size() * .95))),
                     "maxMs", DURATIONS.isEmpty() ? 0 : DURATIONS.getLast(),
-                    "scope", "Exact dedicated fixture and short UI-check timing; no portal/battle or full-pack revalidation"));
+                    "scope", "Exact dedicated fixture and short observation timing; no portal/battle or full-pack revalidation"));
         } catch (Throwable error) { fail(error); }
     }
     private static String version(String id) { return ModList.get().getModContainerById(id).orElseThrow().getModInfo().getVersion().toString(); }
