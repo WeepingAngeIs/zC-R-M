@@ -63,7 +63,7 @@ public final class BattleCaseServerSmoke {
             Class<?> registry = Class.forName("com.cobblemon.mod.common.battles.BattleRegistry");
             Object current = registry.getMethod("getBattleByParticipatingPlayerId", UUID.class).invoke(null, player.getUUID());
             if (current != null && observedBattle == null) {
-                require(Boolean.TRUE.equals(call(current, CASE.equals("wild-flee") ? "isPvW" : CASE.equals("trainer-forfeit") ? "isPvN" : "isPvP")),
+                require(Boolean.TRUE.equals(call(current, (CASE.equals("wild-flee") || CASE.equals("wild-victory")) ? "isPvW" : CASE.equals("trainer-forfeit") ? "isPvN" : "isPvP")),
                         "The native registry battle type differs from this case");
                 if (CASE.equals("pvp-forfeit")) {
                     var peer = event.getServer().getPlayerList().getPlayerByName("CRMPOpponent");
@@ -74,6 +74,8 @@ public final class BattleCaseServerSmoke {
                 observedBattle = current;
                 write("server-battle-started", describeBattle(current));
             }
+            if (CASE.equals("wild-victory") && observedBattle != null && current != null)
+                require(current == observedBattle, "More than the one authorized native wild encounter");
             if (observedBattle != null && !seenEnd && Boolean.TRUE.equals(call(observedBattle, "getEnded"))) {
                 Map<String, Object> state = describeBattle(observedBattle);
                 state.put("registryRemoved", current == null);

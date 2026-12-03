@@ -1,5 +1,16 @@
 # Verification scope
 
+## Exact beta.5 native wild encounter — hosted continuation pending
+
+The retained exact-beta.5 proof covers configuration/default selection and normal rejoin. The original wild-victory, wild-flee, trainer and PvP records remain on beta.3, so they are not labeled exact-beta.5 battle proof.
+
+The `[wild-beta5]` continuation reuses `cobblemon-reactive-music-presets-0.1.0-beta.5.jar` (951207 bytes; SHA-256 `8563feffb12b99e8fd503e1c241afe7e00781777074b63eacbfdecfefdef2291`; product commit `350c83ff9ea3bbd3caf153997db3941fbf85f352`) from run `46994567085`, artifact `15667327097`. It retains all 93 original captures and their raw records. Production sources, packaged bytes, approved dependency pins and original CC0 fixture generation are unchanged.
+
+Only the separate observer/input driver is compiled on the existing free hosted Ubuntu workflow. It uses the established registered R challenge against a real wild Magikarp and native Fight / Thunderbolt selection, observes the server's real BattleRegistry victory, and samples actual OpenAL source identity/state/gain on the owning sound executor. During the live battle the disposable scene changes from daytime plains to nighttime beach. The check requires exactly one configured native battle source, exactly one current ambient return before the eight-second CC0 tone naturally completes, and no stale, doubled or vanilla channel. Three negative-control music requests cover entry ambient, battle and return ambient. Five unchanged framebuffers wait for three completed render frames before capture.
+
+This pending continuation is not a passing result. It does not rerun default/config/portal/rejoin or trainer/PvP/flee cases. All music is the existing approved original CC0 fixture; generated audio, resource packs, dependencies and world/player files are excluded from hosted artifacts. Source/channel telemetry on OpenAL null output is not audible or human-listening proof, and no claim is made about private recordings or the full Unyielding pack.
+
+
 ## Exact beta.5: one normal Disconnect and same-server rejoin
 
 **Completed result:** [run 46994567085, attempt 1](https://github.com/WeepingAngeIs/zC-R-M/actions/runs/46994567085) passed on observer/input harness commit `55bf825f4df43bc6020e88fa62288f7c29934ca2`. The product remains the unchanged beta.5 from `350c83ff9ea3bbd3caf153997db3941fbf85f352`, 951,207 bytes, SHA-256 `8563feffb12b99e8fd503e1c241afe7e00781777074b63eacbfdecfefdef2291`. Both the dedicated server and rendered client loaded that packaged JAR. The retained artifact's JAR is byte-for-byte equal to the previously delivered beta.5. Only observer/input and documentation changes were made.

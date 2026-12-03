@@ -92,7 +92,8 @@ neoForge {
             gameDirectory = file('run/' + (project.findProperty('crmpBattleClientDir') ?: 'ci-battle-client'))
             programArguments.addAll '--username', 'CRMPBattle', '--width', (project.findProperty('crmpUiOnly') == 'true' ? '1280' : '854'), '--height', (project.findProperty('crmpUiOnly') == 'true' ? '720' : '480')
             systemProperty 'crmp.battleSmoke', project.findProperty('crmpBattleCases') == 'true' || project.findProperty('crmpHandoffOnly') == 'true' || project.findProperty('crmpUiOnly') == 'true' ? 'false' : 'true'
-            systemProperty 'crmp.battleCases', project.findProperty('crmpHandoffOnly') == 'true' || project.findProperty('crmpUiOnly') == 'true' ? 'false' : project.findProperty('crmpBattleCases') ?: 'false'
+            systemProperty 'crmp.battleCases', project.findProperty('crmpWildBeta5') == 'true' || project.findProperty('crmpHandoffOnly') == 'true' || project.findProperty('crmpUiOnly') == 'true' ? 'false' : project.findProperty('crmpBattleCases') ?: 'false'
+            systemProperty 'crmp.wildBeta5', project.findProperty('crmpWildBeta5') ?: 'false'
             systemProperty 'crmp.handoff', project.findProperty('crmpHandoffOnly') ?: 'false'
             systemProperty 'crmp.uiVisibility', project.findProperty('crmpRejoinOnly') == 'true' ? 'false' : project.findProperty('crmpUiOnly') ?: 'false'
             systemProperty 'crmp.rejoin', project.findProperty('crmpRejoinOnly') ?: 'false'
