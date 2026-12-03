@@ -1,14 +1,57 @@
 # Verification scope
 
-## Exact beta.5 native preset switch with mixed PCM — hosted continuation pending
+## Exact beta.5 native preset switch with mixed PCM — passed
 
-Reconciliation found no running job and no exact beta.5 PCM recording across a native preset change. Run 47018236449 proves default-preset software output and its controls; run 46951028324 proves a native switch through channel telemetry only. Both remain retained with their actual scopes. This continuation reuses the unchanged 951207-byte `cobblemon-reactive-music-presets-0.1.0-beta.5.jar`, product `350c83ff9ea3bbd3caf153997db3941fbf85f352`, SHA-256 `8563feffb12b99e8fd503e1c241afe7e00781777074b63eacbfdecfefdef2291`, and preserves all 100 original PNGs plus the successful original default-only PCM.
+Run [47081991797](https://github.com/WeepingAngeIs/zC-R-M/actions/runs/47081991797), attempt 1, passed on standard free GitHub-hosted `ubuntu-24.04`. Executed observer commit: **`9fee9192fb4dff9a38d1f13f74280831e4f23c19`**, tree `3daaba1105de96677989782922e3572d179b868a`. This is a later documentation-only record, not another executed run. Reconciliation found no active job or equivalent mixed-PCM switching proof: run 47018236449 proved default output, and run 46951028324 proved native switching through telemetry only. Both remain retained.
 
-The one new case opens the existing configuration through native Escape / Mods / search / Config, clicks **Custom JSON once**, then returns through Done and Escape. The automatic local preset first plays the existing approved 374 Hz `pewter` CC0 fixture. A disposable custom preset then selects `crmp_ci:alternate`, a resource-event alias pointing to the existing approved 880 Hz `battle_loop.ogg` bytes. This is an alternate ambient preset, not a battle test or a Standalone fallback choice. Only fixture metadata is added; no new source recording, private soundtrack, product change or dependency is introduced. The editable custom JSON is staged only after the client's ordinary default selection resolves; its activation occurs through the native UI.
+The candidate remains unchanged: **`cobblemon-reactive-music-presets-0.1.0-beta.5.jar`**, **951207 bytes**, SHA-256 **`8563feffb12b99e8fd503e1c241afe7e00781777074b63eacbfdecfefdef2291`**, product/build commit **`350c83ff9ea3bbd3caf153997db3941fbf85f352`**. Both real client and dedicated server loaded this packaged JAR. The MP3 decoder came from its jarJar payload; production development classes and external JLayer were excluded. Only the separate observer was compiled.
 
-The already-proven bundled Wave File Writer records one short contiguous before/switch/after segment. Hosted analysis must identify the distinct intended tones in original one-second before/after windows, distinguish the shipped fallback/menu references, and reject the other preset's or vanilla tone in those windows. Continuous native source observations must reject overlap, stale replay, fallback and vanilla channels across the handoff. The same scene supplies original completed-frame screenshots before selection, at the actual control, and after returning to gameplay; screenshots are visual context only, not waveform proof. Native persistence is read back after the client exits.
+Actual runtime: **Minecraft 1.21.1 / NeoForge 21.1.249 / Java 21.0.13.1+2-LTS / Cobblemon 1.8.4+1.21.1 / KFF 5.13.0**. Approved dependency sizes and hashes were verified against live official metadata. Cobblemon SHA-256: `89306baca7b4332fc4dcc448507b45ca0133254c70f77990a63c500ed9a7b863`; KFF SHA-256: `1aa52c3e992d8ee4d1b9e9bdb0c62bf7ad03845195136d63f312ade6f30809de`. No product or dependency was upgraded.
 
-Minecraft 1.21.1, NeoForge 21.1.249, Java 21, Cobblemon 1.8.4+1.21.1 and KFF 5.13.0 remain pinned to the approved inputs. Only the separate observer is compiled on standard free GitHub-hosted Actions. Prior battle/portal/rejoin/default-control and GUI-size matrices are not rerun. Source audio/full startup capture stay disposable; the bounded new PCM and the exact previously passed PCM are the only separate audio evidence allowed. Until the focused hosted run completes, this section is pending and makes no switching-output claim. Physical speakers, human listening and private soundtrack/full-pack parity remain outside this scope.
+### One native choice, different actual output
+
+The actual user path was **Escape → Mods → search Reactive → CRMP row → Config → Custom JSON once → Done → Escape → Escape → gameplay**. The observer used native keyboard/mouse dispatch, not a production preset setter or direct button callback. The initial automatic selection resolved normally to the synthetic local `unyielding` preset. After that resolution, the disposable client received a custom JSON selecting `crmp_ci:alternate`; the native click activated it. This event is a metadata alias for the already approved, unchanged 880 Hz `battle_loop.ogg` fixture. It is an alternate ambient preset, not a battle or Standalone fallback choice. No new source recording or private media was introduced.
+
+| Observed event | Client tick and actual state |
+|---|---|
+| One normal login | 107; daytime Overworld plains, time 6000 |
+| Default actual music source | 139; `crmp_local:pewter`, owner 4 / source 1, approved 374 Hz fixture |
+| Continuous monitoring armed | 158 |
+| Native Config / Custom JSON click | 212 / 218; exactly one preset-selection click |
+| Alternate actual music source | 220; `crmp_ci:alternate` resolves to `crmp_ci:battle_loop`, owner 5 / source 2 |
+| Return to gameplay | 229; same biome/time |
+| Final observation | 254; same alternate source still playing, gain 1.0 |
+
+Native persistence was read back as `mode=custom`, `explicit=true`, `schemaVersion=1`, `migratedBeta1=false`. Final diagnostics identify `selectedPreset=custom`, `resolvedPreset=custom`, rule `ci_alternate_day`, with zero downloads, resource reloads, MP3 failures or validation errors. Master volume and listener gain remained 1.0; no mute/control matrix was repeated.
+
+The existing bundled **OpenAL Soft 1.23.1 Wave File Writer**, corroborated by its actual device query and backend log, captured the final mixed output. No daemon or replacement audio backend was installed. Only non-music effects were fixture-muted. The artifact contains **one original contiguous 4.5866667-second stereo 48 kHz signed 16-bit PCM segment**, **880684 bytes**, SHA-256 **`58e110109dee6a6b48db608d664c839c9dbfbc056a8b24c1505366f7beeb1ad8`**. It copies raw frames `[715776, 935936)` unchanged with a standard WAVE header. PCM payload SHA-256: `53d7494644dce6279386615fd41b271eaade43f57b9c48df115c5ff743697148`. There was no filtering, concatenation, gain editing or resampling.
+
+Hosted analysis used original one-second before/after windows with 250 ms boundary guards; both stereo channels agree:
+
+| Actual output | Intended-frequency energy | RMS relative to full scale | Other-preset energy | Vanilla 1100 Hz energy |
+|---|---:|---:|---:|---:|
+| Before native choice: 374 Hz | 99.9991285% | 0.00709505 | 4.12 × 10^-12 | 2.76 × 10^-10 |
+| After native choice: 880 Hz | 99.9620455% | 0.00750669 | 9.67 × 10^-11 | 1.01 × 10^-9 |
+
+There was no clipping. The reference fixture bytes/decoded samples and original window hashes are recorded in `pcm-analysis.json`. Across 46 windows of each exact shipped reference, fallback `explore.ogg` had maximum fitted 374/880 Hz energy fractions 0.00021759 / 0.000001841; `menu.ogg` maxima were 0.00015148 / 0.00135828, clearly different from the actual output. These references were decoded for comparison only, not played as additional scenarios or uploaded.
+
+The frozen sound-executor trace has **198 observations**, **0 overlaps, 0 wrong music, 0 non-music sources and 0 old-preset sources after the alternate started**. Exactly one actual source started for each preset in this check. Pre-join menu activity is outside the armed world scope. Before/after identity is actual PCM evidence; continuous handoff exclusivity relies on native source events and OpenAL telemetry, not an absolute sub-sample overlap claim. The earlier silence/vanilla calibration remains retained with its original run; it was not repeated.
+
+### Original evidence and scope
+
+One consolidated artifact, [**crmp-evidence-47081991797-1**](https://github.com/WeepingAngeIs/zC-R-M/actions/runs/47081991797/artifacts/15706657604), contains the exact JAR, original audit, bounded PCM, hosted waveform analysis, raw channel/input observations, saved selection, logs and **103 original PNGs: 3 new, 100 retained byte-for-byte**. ZIP size **18997313 bytes**, SHA-256 **`014bb6d3cc58b620dc081fcfc9fe26173bf92d57fd38d1bd8afcbd92da843131`**. The index reports `runtime_success=true`, `captured_pcm_verified=true`, `retained_pcm_verified=true`, `upload_scope_safe=true`, no problems and **749** checked evidence files. The only separate audio payloads are the requested switch segment and the exact prior default-only PCM, SHA-256 `f6ed6fb2268db17cf566ac49524db3887461a7c657fd26060f9e2abad8e2e84c`. Source MP3/Ogg/ZIP inputs, full startup audio, worlds, player files, dependency binaries and private recordings are excluded.
+
+All three new captures are unmodified 1280×720 original framebuffers, GUI scale 2, after three completed render frames. They were visually reviewed unchanged. Native offline-chat warnings and startup toasts remain visible; the real preset controls, world behind them and post-choice custom-preset message are readable. Each PNG has paired run/commit/JAR/context JSON under `build/ci/pcm-switch/client/screenshots/`.
+
+| Original capture | Tick / scenario | SHA-256 |
+|---|---|---|
+| `before-switch.png` | 160; default synthetic local preset in gameplay | `9dbaba17f3b1719ed30f32d5bc70dd7e50ddc7096061da4643a2d9bdee306bc3` |
+| `switch-control.png` | 217; actual Custom JSON control before selection | `999f7275ce7b5fdf693028d12e2c129abede4254bfd5332dfafe02a6f17d5942` |
+| `after-switch.png` | 232; returned gameplay with custom-preset message | `f04e5420e2b88303b40a679946fa4e14941caf9bcc50964bb4d2b6593e405490` |
+
+Screenshots establish rendered context, not sound. `pcm-analysis.json` (SHA-256 `e33835a5ba5e9a5a08cf6626a7b07dbd4bb795ba89432e0e34cc404b6b7c5a20`) and `client/sound-observations.json` (SHA-256 `527b3a8ccf1f9caa32bf51966c9bcd962aceac0eef77e73a4c2a361df00e949d`) have **no screenshot**; they substantiate waveform and continuous channel assertions.
+
+This closes the distinct native preset-switch software-output gap using approved original CC0 fixtures. Physical speakers, subjective listening, private soundtrack and full Unyielding/FancyMenu parity remain unverified. Earlier battle/portal/rejoin/default-control and GUI-size matrices were retained without reruns, with their actual candidate scopes. All compilation, audio generation, Minecraft execution and waveform analysis ran only on the approved standard free hosted fixture. No product changes, local/TEST/live runs, user-environment installations, paid runners, merge or release occurred.
 
 ## Exact beta.5 actual mixed PCM output — passed
 
